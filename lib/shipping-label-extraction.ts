@@ -166,14 +166,14 @@ export type ExtractionHttpResult = {
  * info ever leaves the server (never raw model output).
  */
 export async function extractTrackingForUpload(
-  file: unknown,
+  file: FormDataEntryValue | null,
   extract: (
     pdfBuffer: Buffer,
     options: ExtractionOptions
   ) => Promise<unknown> = extractTrackingInfoCandidate,
   options: ExtractionOptions = {}
 ): Promise<ExtractionHttpResult> {
-  if (!(file instanceof File)) {
+  if (!file || typeof file === "string") {
     return { status: HTTP_BAD_REQUEST, body: { error: "No PDF file provided" } };
   }
   if (file.size > MAX_EXTRACTION_UPLOAD_BYTES) {

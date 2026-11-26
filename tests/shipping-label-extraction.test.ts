@@ -140,6 +140,20 @@ test("missing and oversized uploads are rejected before extraction", async () =>
   assert.equal(calls, 0);
 });
 
+test("multipart uploads work without a global File constructor", async (t) => {
+  const form = new FormData();
+  form.set("label", pdfFile(1));
+  const request = new Request("http://localhost", { method: "POST", body: form });
+  const parsed = await request.formData();
+  const originalFile = Object.getOwnPropertyDescriptor(globalThis, "File")!;
+  t.after(() => Object.defineProperty(globalThis, "File", originalFile));
+  Object.defineProperty(globalThis, "File", { value: undefined });
+
+  const extract = async () => ({ trackingNumber: FEDEX_TRACKING, carrier: "FedEx" });
+  assert.equal((await extractTrackingForUpload(parsed.get("label"), extract)).status, HTTP_OK);
+  assert.equal((await extractTrackingForUpload(parsed.get("missing"), extract)).status, HTTP_BAD_REQUEST);
+});
+
 test("the AI calls carry an output-token cap and an abort signal", async () => {
   requests = [];
   respond = async () =>
