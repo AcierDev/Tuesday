@@ -18,28 +18,28 @@ const OTHER_FEDEX_TRACKING = "873638168474";
 const UPS_TRACKING = "1ZKC90500308571540";
 const FEDEX_BARCODE_TEXT = (tracking: string) =>
   `9632 0019 6 (000 000 0000) 0 00 ${tracking.replace(/(\d{4})(?=\d)/g, "$1 ")}`;
-const HTTP_PAYMENT_REQUIRED = 402;
+const HTTP_TOO_MANY_REQUESTS = 429;
 
 const originalFetch = globalThis.fetch;
-const originalApiKey = process.env.GEMINI_API_KEY;
-let geminiCalls = 0;
+const originalApiKey = process.env.OPENAI_API_KEY;
+let aiCalls = 0;
 
 beforeEach(() => {
-  geminiCalls = 0;
-  process.env.GEMINI_API_KEY = "test-key-not-real";
+  aiCalls = 0;
+  process.env.OPENAI_API_KEY = "test-key-not-real";
   globalThis.fetch = async () => {
-    geminiCalls += 1;
+    aiCalls += 1;
     return new Response(
-      JSON.stringify({ error: { code: HTTP_PAYMENT_REQUIRED, message: "Your prepayment credits are depleted." } }),
-      { status: HTTP_PAYMENT_REQUIRED, headers: { "Content-Type": "application/json" } }
+      JSON.stringify({ error: { code: HTTP_TOO_MANY_REQUESTS, message: "You exceeded your current quota.", type: "insufficient_quota" } }),
+      { status: HTTP_TOO_MANY_REQUESTS, headers: { "Content-Type": "application/json" } }
     );
   };
 });
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
-  if (originalApiKey === undefined) delete process.env.GEMINI_API_KEY;
-  else process.env.GEMINI_API_KEY = originalApiKey;
+  if (originalApiKey === undefined) delete process.env.OPENAI_API_KEY;
+  else process.env.OPENAI_API_KEY = originalApiKey;
 });
 
 async function labelPdf(lines: string[]): Promise<Buffer> {
@@ -83,26 +83,26 @@ test("no number, two different numbers, or both carriers return null", () => {
   assert.equal(trackingFromLabelText(`${FEDEX_BARCODE_TEXT(FEDEX_TRACKING)} 1Z KC9 050 03 0857 1540`), null);
 });
 
-test("a real label PDF is read without calling Gemini", async () => {
+test("a real label PDF is read without calling the AI", async () => {
   const pdf = await labelPdf(["FROM: Akiva Weil", FEDEX_BARCODE_TEXT(FEDEX_TRACKING)]);
 
   assert.equal((await extractTrackingFromPdfText(pdf))?.trackingNumber, FEDEX_TRACKING);
   assert.deepEqual(await extractTrackingInfoCandidate(pdf), {
     trackingNumber: FEDEX_TRACKING, carrier: "FedEx", sender: null, receiver: null,
   });
-  assert.equal(geminiCalls, 0);
+  assert.equal(aiCalls, 0);
 });
 
-test("a PDF without a readable number goes on to Gemini", async () => {
+test("a PDF without a readable number goes on to the AI", async () => {
   const pdf = await labelPdf(["Ship To: Someone", "No tracking number here"]);
 
   assert.equal(await extractTrackingFromPdfText(pdf), null);
   assert.equal(await extractTrackingFromPdfText(Buffer.from("not a pdf")), null);
   await assert.rejects(extractTrackingInfoCandidate(pdf));
-  assert.ok(geminiCalls > 0);
+  assert.ok(aiCalls > 0);
 });
 
-test("when Gemini is out of credits the error says so plainly", async () => {
+test("when OpenAI is out of credits the error says so plainly", async () => {
   const pdf = await labelPdf(["Ship To: Someone"]);
 
   await assert.rejects(extractTrackingInfoCandidate(pdf), { message: AI_UNAVAILABLE_ERROR });

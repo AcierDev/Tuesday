@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { MongoServerError, type Db } from "mongodb";
 import { ASK_TUESDAY } from "../../config/ask-tuesday";
 import { TUESDAY_SUMMARIES } from "../../config/tuesday-summaries";
+import { openAiKey, openAiText } from "../openai";
 import { cachedConversationSummary, runTuesdaySummaries, summaryCacheCandidates, summaryGenerationCandidates, type SummaryCacheStore } from "../ask-tuesday/summaries";
 import type { ConversationSummary, TuesdayKnowledge, TuesdaySnapshot } from "../ask-tuesday/types";
 
@@ -69,22 +70,18 @@ export function createTuesdaySummaryStore(db: Db, mode: string): SummaryCacheSto
 }
 
 async function generateSummary(prompt: string, options: {timeoutMs: number; signal: AbortSignal}): Promise<string> {
-  const key = process.env.GEMINI_API_KEY?.trim();
-  if (!key) throw new Error("Summary inference is unavailable.");
-  const { GoogleGenerativeAI } = await import("@google/generative-ai");
-  const model = new GoogleGenerativeAI(key).getGenerativeModel({
-    model: process.env.GEMINI_TUESDAY_SUMMARY_MODEL?.trim() || TUESDAY_SUMMARIES.defaultModel,
-    generationConfig: {temperature: TUESDAY_SUMMARIES.modelTemperature, maxOutputTokens: TUESDAY_SUMMARIES.maxOutputTokens,
-      responseMimeType: "application/json"},
+  if (!openAiKey()) throw new Error("Summary inference is unavailable.");
+  return openAiText({
+    model: process.env.OPENAI_TUESDAY_SUMMARY_MODEL?.trim() || TUESDAY_SUMMARIES.defaultModel,
+    prompt, maxOutputTokens: TUESDAY_SUMMARIES.maxOutputTokens, json: true,
+    signal: AbortSignal.any([options.signal, AbortSignal.timeout(options.timeoutMs)]),
   });
-  const response = await model.generateContent(prompt, {timeout: options.timeoutMs, signal: options.signal});
-  return response.response.text();
 }
 
 export async function summarizeTuesdaySnapshot(snapshot: TuesdaySnapshot, db: Db, now: string): Promise<{generated: number; failed: number}> {
   const mode = process.env.NEXT_PUBLIC_MODE ?? "";
   if (!summaryGenerationCandidates(snapshot, now).length) return {generated: EMPTY_COUNT, failed: EMPTY_COUNT};
-  if (!process.env.GEMINI_API_KEY?.trim() || !validMode(mode)
+  if (!openAiKey() || !validMode(mode)
     || process.env.ASK_TUESDAY_MONITOR_SUMMARIES_ENABLED?.trim().toLowerCase() === "false") {
     const knowledge = await readTuesdaySummaryCache(snapshot, db, mode, now);
     return {generated: EMPTY_COUNT, failed: summaryGenerationCandidates({...snapshot, knowledge}, now).length};

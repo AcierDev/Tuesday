@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import { MongoServerError } from "mongodb";
 
 import clientPromise from "@/app/api/db/connect";
-import { GEMINI_DEFAULT_MODEL } from "@/config/gemini";
+import { OPENAI_TEXT_MODEL } from "@/config/openai";
+import { openAiText } from "@/lib/openai";
 import { laDayKey, shiftDayKey } from "@/lib/debt-metrics";
 import {
   buildDeliveryNarrative, calculateDeliveryMetrics, deliverySeverity,
@@ -13,10 +13,9 @@ import {
 const DATABASE_NAME = "react-web-app";
 const REPORT_COLLECTION = `delivery-briefings-${process.env.NEXT_PUBLIC_MODE}`;
 const ITEM_COLLECTION = `items-${process.env.NEXT_PUBLIC_MODE}`;
-const MODEL_NAME = process.env.GEMINI_BRIEFING_MODEL || GEMINI_DEFAULT_MODEL;
+const MODEL_NAME = process.env.OPENAI_BRIEFING_MODEL || OPENAI_TEXT_MODEL;
 const MODEL_TIMEOUT_MS = 30_000;
 const MODEL_MAX_OUTPUT_TOKENS = 700;
-const MODEL_TEMPERATURE = 0.2;
 const LEASE_DURATION_MS = 90_000;
 const DUPLICATE_KEY_ERROR = 11000;
 const PREVIOUS_DAY_OFFSET = -1;
@@ -29,14 +28,12 @@ type ReportDocument = {
 };
 
 async function generateSummary(prompt: string): Promise<string> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error("Missing Gemini key");
-  const model = new GoogleGenerativeAI(apiKey).getGenerativeModel({
+  return openAiText({
     model: MODEL_NAME,
-    generationConfig: { temperature: MODEL_TEMPERATURE, maxOutputTokens: MODEL_MAX_OUTPUT_TOKENS },
+    prompt,
+    maxOutputTokens: MODEL_MAX_OUTPUT_TOKENS,
+    signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
   });
-  const result = await model.generateContent(prompt, { timeout: MODEL_TIMEOUT_MS });
-  return result.response.text();
 }
 
 // One report per Pacific date. A database lease prevents multiple tabs or

@@ -1,8 +1,8 @@
-import { GEMINI_DEFAULT_MODEL } from "./gemini";
+import { OPENAI_TEXT_MODEL } from "./openai";
 
 export const TUESDAY_SUMMARIES = {
   collection: "ask-tuesday-summaries",
-  defaultModel: GEMINI_DEFAULT_MODEL,
+  defaultModel: OPENAI_TEXT_MODEL,
   maxGenerationsPerRun: 2,
   modelTimeoutMs: 30_000,
   attemptLeaseMs: 45_000,
@@ -10,6 +10,5 @@ export const TUESDAY_SUMMARIES = {
   maxPromptBytes: 100_000,
   maxOutputBytes: 12_000,
   maxOutputTokens: 2_500,
-  modelTemperature: 0.2,
   duplicateKeyError: 11_000,
 } as const;

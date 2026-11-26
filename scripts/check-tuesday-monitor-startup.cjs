@@ -7,7 +7,7 @@ const STARTUP_CHECK = {
   failureExitCode: 1,
   startMarker: "TUESDAY_MONITOR_START_CONFIRMED",
   clearedEnvironment: ["NEXT_RUNTIME", "NEXT_PHASE", "NEXT_PRIVATE_BUILD_WORKER", "VERCEL", "NETLIFY",
-    "AWS_LAMBDA_FUNCTION_NAME", "FUNCTION_TARGET", "K_SERVICE", "MONGODB_URI", "GEMINI_API_KEY"],
+    "AWS_LAMBDA_FUNCTION_NAME", "FUNCTION_TARGET", "K_SERVICE", "MONGODB_URI", "OPENAI_API_KEY"],
 };
 const projectDirectory = resolve(__dirname, "..");
 
@@ -15,9 +15,9 @@ const projectDirectory = resolve(__dirname, "..");
 // need not exist in the host environment. Intercept the timer before source work
 // starts, so this check cannot read customer data or call the model.
 for (const enabled of [true, false]) {
-  // The daily job scheduler also starts a timer; keep it off so this checks the monitor alone.
+  // Isolate the monitor from the other loops that start timers.
   const environment = {...process.env, NODE_ENV: "production", ASK_TUESDAY_MONITOR_ENABLED: String(enabled),
-    SCHEDULED_JOBS_ENABLED: "false"};
+    SCHEDULED_JOBS_ENABLED: "false", ETSY_SYNC_ENABLED: "false"};
   for (const name of STARTUP_CHECK.clearedEnvironment) delete environment[name];
   const source = `
     const startMarker = ${JSON.stringify(STARTUP_CHECK.startMarker)};

@@ -31,7 +31,7 @@ Put these in `.env.local` (values are private; never commit them):
 - `EASYPOST_API_KEY`, `EASYPOST_WEBHOOK_SECRET`
 - `FEDEX_CLIENT_ID`, `FEDEX_CLIENT_SECRET`, `FEDEX_ACCOUNT_NUMBER`
 - `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_S3_BUCKET`
-- `GEMINI_API_KEY`
+- `OPENAI_API_KEY`
 - `EMAIL_USER`, `EMAIL_PASS`
 - `WAREHOUSE_OUTLET_PORT`, `WAREHOUSE_PROTOCOL`
 
@@ -99,6 +99,7 @@ and the latest reports.
 
 **Hostinger environment.** Besides `MONGODB_URI` and the other keys above, check these are set on the server:
 
+- `OPENAI_API_KEY`: GPT for shipping-label scanning, Ask Tuesday summaries, and the delivery briefing.
 - `SITE_ACCESS_SECRET`: cookie signing; without it the secret falls back to `MONGODB_URI`.
 - `EASYPOST_WEBHOOK_SECRET`: enforces EasyPost webhook signatures (unsigned
   webhooks are accepted with a warning until set).

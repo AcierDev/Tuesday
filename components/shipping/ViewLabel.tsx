@@ -51,8 +51,8 @@ const TAB_ICON: Record<TabValue, React.ComponentType<{ className?: string }>> = 
 };
 
 const PREVIEW_HEIGHT = "clamp(440px, 68vh, 760px)";
-/** extract-tracking answers 422 when the label was read but no valid number found. */
 const HTTP_UNPROCESSABLE = 422;
+const HTTP_SERVICE_UNAVAILABLE = 503;
 
 function trackerUrl(trackingNumber: string, carrier: string): string {
   return `/api/shipping/tracker/${encodeURIComponent(trackingNumber)}?carrier=${encodeURIComponent(carrier)}`;
@@ -269,17 +269,21 @@ export function ViewLabel({
 
       if (
         !trackingResponse.ok &&
-        trackingResponse.status !== HTTP_UNPROCESSABLE
+        trackingResponse.status !== HTTP_UNPROCESSABLE &&
+        trackingResponse.status !== HTTP_SERVICE_UNAVAILABLE
       ) {
         throw new Error("Failed to extract tracking info");
       }
 
-      // 422: the label was read but held no valid tracking number.
       const trackingInfo: TrackingInfo | null = trackingResponse.ok
         ? await trackingResponse.json()
         : null;
 
       if (!trackingInfo || !validateTrackingNumber(trackingInfo)) {
+        const scanFailure: { error?: string } | null =
+          trackingResponse.status === HTTP_SERVICE_UNAVAILABLE
+            ? await trackingResponse.json().catch(() => null)
+            : null;
         updateFileProgress(filename, {
           ...initialProgress,
           progress: 100,
@@ -288,7 +292,7 @@ export function ViewLabel({
               ? {
                   ...step,
                   status: "error",
-                  message: "AI couldn't read tracking — enter manually",
+                  message: scanFailure?.error ?? "Couldn't read tracking. Enter the number by hand.",
                 }
               : step
           ),

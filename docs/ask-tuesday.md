@@ -31,7 +31,7 @@ limits remain visible; zero findings is not a guarantee that everything is corre
 
 Interactive order searches and issue checks use recorded data. The server can
 prepare missing AI summaries from verified saved messages using the existing
-Gemini connection. It makes no live Etsy API calls. Collecting fresh Etsy message
+OpenAI connection. It makes no live Etsy API calls. Collecting fresh Etsy message
 evidence still depends on the recurring browser reviewer. Operational summaries
 do not establish final artwork agreements.
 
@@ -58,7 +58,7 @@ previews or to disable the worker. Hosted production needs the same existing
 `MONGODB_URI` and `NEXT_PUBLIC_MODE` as the application. Running the server from
 the Mac does not make it independent; the updated code must run on the host.
 
-With `GEMINI_API_KEY` on that host, bounded batches prepare summaries only for
+With `OPENAI_API_KEY` on that host, bounded batches prepare summaries only for
 verified conversations explicitly linked to current active orders. Existing
 summaries are reused. Cache records in `ask-tuesday-summaries-${NEXT_PUBLIC_MODE}`
 are bound to the complete source fingerprint and validated quotes; changes to
@@ -195,7 +195,7 @@ published snapshot has 27 real dated review findings and no complete transcripts
 Training material stays reference-only. The website code still needs normal
 deployment before a hosted instance can display these new features.
 
-The existing Gemini API connection is separate from a ChatGPT subscription.
+The OpenAI API connection is separate from a ChatGPT subscription.
 Sign in with ChatGPT is not
 implemented here and requires OpenAI's applicable onboarding and production
 approval; a ChatGPT subscription alone does not provision this website's hosted

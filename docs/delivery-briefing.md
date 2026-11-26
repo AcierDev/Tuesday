@@ -1,6 +1,6 @@
 # Daily delivery briefing
 
-The Stats overview begins with a daily assessment of overdue work, upcoming deadlines, recent on-time performance, and suggested priorities. Gemini explains server-calculated metrics using the existing `GEMINI_API_KEY`. Only aggregate counts and rates are sent to the model.
+The Stats overview begins with a daily assessment of overdue work, upcoming deadlines, recent on-time performance, and suggested priorities. GPT explains server-calculated metrics using `OPENAI_API_KEY`. Only aggregate counts and rates are sent to the model.
 
 ## Refresh and deployment
 
@@ -9,8 +9,8 @@ The Stats overview begins with a daily assessment of overdue work, upcoming dead
 - `GET /api/stats/delivery-briefing` serves the saved report, or generates the current Pacific day's report if it is missing. This also recovers missed cron runs.
 - Reports are stored in MongoDB's `react-web-app` database, in `delivery-briefings-${NEXT_PUBLIC_MODE}`. A daily document ID and expiring lease prevent duplicate concurrent generation.
 - Open pages check for a date change every minute and on focus. Once today's report loads, they do not fetch it again until the next day. Pending reports retry automatically; older reports are labeled.
-- If Gemini fails, the day's report contains a calculated summary, labeled as such. AI generation is attempted again for the next day's report.
-- `GEMINI_BRIEFING_MODEL` optionally overrides the default model, which matches the label extractor's `gemini-2.5-flash-lite`.
+- If the AI call fails, the day's report contains a calculated summary, labeled as such. AI generation is attempted again for the next day's report.
+- `OPENAI_BRIEFING_MODEL` optionally overrides the default model, which is `gpt-5.4-mini`.
 
 ## Metric definitions
 

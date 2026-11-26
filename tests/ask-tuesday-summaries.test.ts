@@ -259,10 +259,10 @@ test("a stale cache read cannot claim a thread after another worker finishes gen
 });
 
 test("missing model credentials report pending summaries honestly without model calls or writes", async () => {
-  const previousKey = process.env.GEMINI_API_KEY;
+  const previousKey = process.env.OPENAI_API_KEY;
   const previousMode = process.env.NEXT_PUBLIC_MODE;
   try {
-    process.env.GEMINI_API_KEY = "";
+    process.env.OPENAI_API_KEY = "";
     process.env.NEXT_PUBLIC_MODE = "test";
     const db = {collection() {return {find() {return {limit() {return this;}, async toArray() {return [];}};}};}} as unknown as Db;
     assert.deepEqual(await summarizeTuesdaySnapshot(snapshot(), db, NOW), {generated: EMPTY_COUNT, failed: ONE});
@@ -270,17 +270,17 @@ test("missing model credentials report pending summaries honestly without model 
     const cachedDb = {collection() {return {find() {return {limit() {return this;}, async toArray() {return [cached()];}};}};}} as unknown as Db;
     assert.deepEqual(await summarizeTuesdaySnapshot(snapshot(), cachedDb, NOW), {generated: EMPTY_COUNT, failed: EMPTY_COUNT});
   } finally {
-    if (previousKey === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = previousKey;
+    if (previousKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = previousKey;
     if (previousMode === undefined) delete process.env.NEXT_PUBLIC_MODE; else process.env.NEXT_PUBLIC_MODE = previousMode;
   }
 });
 
 test("intentionally disabled summary generation exposes pending work without provider calls", async () => {
-  const previousKey = process.env.GEMINI_API_KEY;
+  const previousKey = process.env.OPENAI_API_KEY;
   const previousMode = process.env.NEXT_PUBLIC_MODE;
   const previousEnabled = process.env.ASK_TUESDAY_MONITOR_SUMMARIES_ENABLED;
   try {
-    process.env.GEMINI_API_KEY = "synthetic-unused-test-key";
+    process.env.OPENAI_API_KEY = "synthetic-unused-test-key";
     process.env.NEXT_PUBLIC_MODE = "test";
     process.env.ASK_TUESDAY_MONITOR_SUMMARIES_ENABLED = "false";
     const db = {collection() {return {find() {return {limit() {return this;}, async toArray() {return [];}};}};}} as unknown as Db;
@@ -288,7 +288,7 @@ test("intentionally disabled summary generation exposes pending work without pro
     const cachedDb = {collection() {return {find() {return {limit() {return this;}, async toArray() {return [cached()];}};}};}} as unknown as Db;
     assert.deepEqual(await summarizeTuesdaySnapshot(snapshot(), cachedDb, NOW), {generated: EMPTY_COUNT, failed: EMPTY_COUNT});
   } finally {
-    if (previousKey === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = previousKey;
+    if (previousKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = previousKey;
     if (previousMode === undefined) delete process.env.NEXT_PUBLIC_MODE; else process.env.NEXT_PUBLIC_MODE = previousMode;
     if (previousEnabled === undefined) delete process.env.ASK_TUESDAY_MONITOR_SUMMARIES_ENABLED; else process.env.ASK_TUESDAY_MONITOR_SUMMARIES_ENABLED = previousEnabled;
   }

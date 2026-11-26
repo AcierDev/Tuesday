@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 import {
+  AI_UNAVAILABLE_ERROR,
   extractTrackingForUpload,
   extractTrackingInfoCandidate,
-  GEMINI_EXTRACTION_MAX_OUTPUT_TOKENS,
+  AI_EXTRACTION_MAX_OUTPUT_TOKENS,
   MAX_EXTRACTION_UPLOAD_BYTES,
 } from "../lib/shipping-label-extraction";
 
@@ -17,18 +18,21 @@ const HTTP_PAYLOAD_TOO_LARGE = 413;
 const HTTP_UNPROCESSABLE = 422;
 
 const originalFetch = globalThis.fetch;
-const originalApiKey = process.env.GEMINI_API_KEY;
+const originalApiKey = process.env.OPENAI_API_KEY;
 
 type CapturedRequest = { url: string; body: unknown; signal?: AbortSignal };
 let requests: CapturedRequest[] = [];
 let respond: (request: CapturedRequest) => Promise<Response> = async () =>
-  geminiReply({ trackingNumber: FEDEX_TRACKING, carrier: "FedEx" });
+  aiReply({ trackingNumber: FEDEX_TRACKING, carrier: "FedEx" });
 
-function geminiReply(payload: unknown): Response {
+function aiReply(payload: unknown): Response {
   return new Response(
     JSON.stringify({
-      candidates: [
-        { content: { parts: [{ text: JSON.stringify(payload) }] } },
+      output: [
+        {
+          type: "message",
+          content: [{ type: "output_text", text: JSON.stringify(payload) }],
+        },
       ],
     }),
     { headers: { "Content-Type": "application/json" } }
@@ -36,11 +40,11 @@ function geminiReply(payload: unknown): Response {
 }
 
 before(() => {
-  process.env.GEMINI_API_KEY = "test-key-not-real";
+  process.env.OPENAI_API_KEY = "test-key-not-real";
   globalThis.fetch = async (input, init) => {
     const url = String(input);
-    // Never let a test reach the real Gemini API.
-    if (!url.includes("generativelanguage.googleapis.com")) {
+    // Never let a test reach the real the AI API.
+    if (!url.includes("api.openai.com")) {
       throw new Error(`Unexpected request: ${url}`);
     }
     const request: CapturedRequest = {
@@ -55,8 +59,8 @@ before(() => {
 
 after(() => {
   globalThis.fetch = originalFetch;
-  if (originalApiKey === undefined) delete process.env.GEMINI_API_KEY;
-  else process.env.GEMINI_API_KEY = originalApiKey;
+  if (originalApiKey === undefined) delete process.env.OPENAI_API_KEY;
+  else process.env.OPENAI_API_KEY = originalApiKey;
 });
 
 // AbortSignal.timeout timers are unref'd; a server always has other handles,
@@ -103,6 +107,18 @@ test("unreadable model output is a 422, never echoed back", async () => {
   assert.deepEqual(Object.keys(result.body), ["error"]);
 });
 
+test("the upload endpoint returns a manual-entry message when OpenAI has no quota", async () => {
+  requests = [];
+  respond = async () => Response.json(
+    { error: { code: "insufficient_quota", message: "Private provider details" } },
+    { status: 429 }
+  );
+  const response = await extractTrackingForUpload(pdfFile(1));
+
+  assert.deepEqual(response, { status: 503, body: { error: AI_UNAVAILABLE_ERROR } });
+  assert.equal(requests.length, 1);
+});
+
 test("missing and oversized uploads are rejected before extraction", async () => {
   let calls = 0;
   const extract = async () => {
@@ -124,10 +140,10 @@ test("missing and oversized uploads are rejected before extraction", async () =>
   assert.equal(calls, 0);
 });
 
-test("Gemini calls carry an output-token cap and an abort signal", async () => {
+test("the AI calls carry an output-token cap and an abort signal", async () => {
   requests = [];
   respond = async () =>
-    geminiReply({ trackingNumber: FEDEX_TRACKING, carrier: "FedEx" });
+    aiReply({ trackingNumber: FEDEX_TRACKING, carrier: "FedEx" });
 
   const candidate = await extractTrackingInfoCandidate(Buffer.from("%PDF"));
 
@@ -137,16 +153,16 @@ test("Gemini calls carry an output-token cap and an abort signal", async () => {
   });
   assert.equal(requests.length, 1);
   const body = requests[0]?.body as {
-    generationConfig?: { maxOutputTokens?: number };
+    max_output_tokens?: number;
   };
   assert.equal(
-    body.generationConfig?.maxOutputTokens,
-    GEMINI_EXTRACTION_MAX_OUTPUT_TOKENS
+    body.max_output_tokens,
+    AI_EXTRACTION_MAX_OUTPUT_TOKENS
   );
   assert.ok(requests[0]?.signal, "request must be abortable");
 });
 
-test("a hung Gemini call times out", async () => {
+test("a hung the AI call times out", async () => {
   requests = [];
   respond = (request) =>
     new Promise<Response>((_resolve, reject) => {
@@ -172,7 +188,7 @@ test("a cancelled caller does not trigger a second paid attempt", async () => {
       request.signal?.addEventListener("abort", () =>
         reject(new DOMException("aborted", "AbortError"))
       );
-      // The caller goes away while Gemini is still working.
+      // The caller goes away while the AI is still working.
       controller.abort();
     });
 

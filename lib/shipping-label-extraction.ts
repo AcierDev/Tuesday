@@ -1,16 +1,14 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
-
-import { GEMINI_DEFAULT_MODEL } from "@/config/gemini";
+import { OPENAI_LABEL_MODEL } from "@/config/openai";
+import { openAiText } from "@/lib/openai";
 import { extractTrackingFromPdfText } from "@/lib/shipping-label-text";
 import type { TrackingInfo } from "@/types/shipping";
 import type { ShippingLabelCarrier } from "@/types/shipping-labels";
 
-const GEMINI_LABEL_EXTRACTION_MODEL = GEMINI_DEFAULT_MODEL;
 const MAX_EXTRACTION_ATTEMPTS = 2;
-// One Gemini call per attempt; abort instead of hanging an upload request.
-export const GEMINI_EXTRACTION_TIMEOUT_MS = 30_000;
+// One AI call per attempt; abort instead of hanging an upload request.
+export const AI_EXTRACTION_TIMEOUT_MS = 30_000;
 // The reply is a four-field JSON object, so a small budget is plenty.
-export const GEMINI_EXTRACTION_MAX_OUTPUT_TOKENS = 256;
+export const AI_EXTRACTION_MAX_OUTPUT_TOKENS = 256;
 // Shipping labels are 6 KB to ~1 MB; anything far larger is not a label.
 export const MAX_EXTRACTION_UPLOAD_BYTES = 10 * 1024 * 1024;
 
@@ -18,17 +16,24 @@ const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_PAYLOAD_TOO_LARGE = 413;
 const HTTP_UNPROCESSABLE = 422;
+const HTTP_SERVICE_UNAVAILABLE = 503;
 const UNREADABLE_TRACKING_ERROR =
   "Tracking number could not be read from this label.";
-// Gemini answers 402 once prepaid credits run out (429 when the quota is hit).
-const OUT_OF_CREDITS_ERROR = /\b402\b|\b429\b|Payment Required|credits are depleted|quota/i;
+const OPENAI_CONFIGURATION_ERROR =
+  /^(?:Missing OPENAI_API_KEY\.|OpenAI (?:401|402|403)\b)|insufficient_quota|billing|quota/i;
 export const AI_UNAVAILABLE_ERROR =
-  "AI label scan is unavailable (the Gemini account is out of credits). Enter the tracking number by hand.";
+  "OpenAI label scanning is unavailable. Enter the tracking number by hand.";
+
+class LabelScanUnavailableError extends Error {
+  constructor() {
+    super(AI_UNAVAILABLE_ERROR);
+  }
+}
 
 export type ExtractionOptions = {
   /** Caller cancellation (e.g. the incoming request's signal). */
   signal?: AbortSignal;
-  /** Per-attempt timeout; defaults to GEMINI_EXTRACTION_TIMEOUT_MS. */
+  /** Per-attempt timeout; defaults to AI_EXTRACTION_TIMEOUT_MS. */
   timeoutMs?: number;
 };
 
@@ -83,7 +88,7 @@ function parseModelJson(text: string): unknown {
 
 function attemptSignal(options: ExtractionOptions): AbortSignal {
   const timeoutSignal = AbortSignal.timeout(
-    options.timeoutMs ?? GEMINI_EXTRACTION_TIMEOUT_MS
+    options.timeoutMs ?? AI_EXTRACTION_TIMEOUT_MS
   );
   return options.signal
     ? AbortSignal.any([options.signal, timeoutSignal])
@@ -94,16 +99,6 @@ async function runExtractionAttempt(
   pdfBuffer: Buffer,
   options: ExtractionOptions
 ): Promise<unknown> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error("Missing GEMINI_API_KEY.");
-  const signal = attemptSignal(options);
-  // The SDK only listens for future aborts, so honour an earlier one here.
-  signal.throwIfAborted();
-
-  const model = new GoogleGenerativeAI(apiKey).getGenerativeModel({
-    model: GEMINI_LABEL_EXTRACTION_MODEL,
-    generationConfig: { maxOutputTokens: GEMINI_EXTRACTION_MAX_OUTPUT_TOKENS },
-  });
   const prompt = `Extract the main carrier tracking number from this single-page shipping label.
 Ignore reference numbers and final-delivery partner numbers.
 Return ONLY a raw JSON object with this shape:
@@ -113,21 +108,15 @@ Return ONLY a raw JSON object with this shape:
   "sender": "<sender name or null>",
   "receiver": "<receiver name or null>"
 }`;
-  // Only a signal is passed (no SDK `timeout`): AbortSignal.timeout does not
-  // keep the process alive, while the SDK's own timer is never cleared.
-  const result = await model.generateContent(
-    [
-      prompt,
-      {
-        inlineData: {
-          data: pdfBuffer.toString("base64"),
-          mimeType: "application/pdf",
-        },
-      },
-    ],
-    { signal }
-  );
-  return parseModelJson(result.response.text());
+  const text = await openAiText({
+    model: OPENAI_LABEL_MODEL,
+    prompt,
+    file: { filename: "label.pdf", mimeType: "application/pdf", data: pdfBuffer },
+    maxOutputTokens: AI_EXTRACTION_MAX_OUTPUT_TOKENS,
+    json: true,
+    signal: attemptSignal(options),
+  });
+  return parseModelJson(text);
 }
 
 export async function extractTrackingInfoCandidate(
@@ -155,13 +144,13 @@ export async function extractTrackingInfoCandidate(
       latestError = error;
       // A cancelled caller should not trigger another paid attempt.
       if (options.signal?.aborted) break;
+      if (error instanceof Error && OPENAI_CONFIGURATION_ERROR.test(error.message)) {
+        throw new LabelScanUnavailableError();
+      }
     }
   }
 
   if (latestCandidate) return latestCandidate;
-  if (latestError instanceof Error && OUT_OF_CREDITS_ERROR.test(latestError.message)) {
-    throw new Error(AI_UNAVAILABLE_ERROR);
-  }
   throw latestError instanceof Error
     ? latestError
     : new Error("Failed to extract tracking information.");
@@ -194,7 +183,15 @@ export async function extractTrackingForUpload(
     };
   }
 
-  const candidate = await extract(Buffer.from(await file.arrayBuffer()), options);
+  let candidate: unknown;
+  try {
+    candidate = await extract(Buffer.from(await file.arrayBuffer()), options);
+  } catch (error) {
+    if (error instanceof LabelScanUnavailableError) {
+      return { status: HTTP_SERVICE_UNAVAILABLE, body: { error: error.message } };
+    }
+    throw error;
+  }
   const normalized = normalizeTrackingInfo(candidate);
   return normalized
     ? { status: HTTP_OK, body: normalized }
