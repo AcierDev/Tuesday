@@ -29,7 +29,7 @@ export function destinationStateCode(state?: string | null): string | undefined 
 export function OrderDestinationState({ code }: { code?: string }) {
   if (!code) return null;
   return (
-    <span className="shrink-0 text-[0.625rem] font-semibold leading-none tracking-wide text-slate-600 dark:text-slate-300">
+    <span className="inline-flex h-[0.89375rem] shrink-0 items-center justify-center rounded-sm bg-slate-200 px-1.5 text-[0.525rem] font-bold leading-none tracking-wide text-slate-800 ring-1 ring-inset ring-slate-400/60 dark:bg-slate-600/80 dark:text-slate-100 dark:ring-slate-400/50">
       {code}
     </span>
   );

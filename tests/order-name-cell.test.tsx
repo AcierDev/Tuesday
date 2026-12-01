@@ -78,7 +78,7 @@ test("tapping a name on a touch screen doesn't open the keyboard", async () => {
 });
 
 
-test("shows only the destination state abbreviation alongside the name badges", async () => {
+test("shows the destination state abbreviation as a tag alongside the name badges", async () => {
   const renderer = await render({
     ...ORDER,
     etsyImportReview: true,
@@ -89,6 +89,7 @@ test("shows only the destination state abbreviation alongside the name badges", 
       node.children.length === 1 && node.children[0] === "NV"
     );
     assert.ok(abbreviation, "state names should render as postal abbreviations");
+    assert.match(abbreviation.props.className, /\bring-inset\b/);
     assert.match(JSON.stringify(renderer.toJSON()), /Etsy import - check messages/);
     assert.doesNotMatch(JSON.stringify(renderer.toJSON()), /ship to/i);
   } finally {
