@@ -45,11 +45,11 @@ after(() => {
   (globalThis as { window?: unknown }).window = originalWindow;
 });
 
-async function render() {
+async function render(item = ORDER) {
   let renderer: ReactTestRenderer;
   await act(async () => {
     renderer = TestRenderer.create(
-      <NameCell item={ORDER} columnValue={{ text: ORDER.customerName!, columnName: "Customer Name" }} />
+      <NameCell item={item} columnValue={{ text: item.customerName!, columnName: "Customer Name" }} />
     );
   });
   return renderer!;
@@ -75,4 +75,23 @@ test("tapping a name on a touch screen doesn't open the keyboard", async () => {
   assert.equal(nameTarget(renderer)?.props.onClick, undefined);
   assert.equal(renderer.root.findAllByType("input").length, 0);
   act(() => renderer.unmount());
+});
+
+
+test("shows only the destination state abbreviation alongside the name badges", async () => {
+  const renderer = await render({
+    ...ORDER,
+    etsyImportReview: true,
+    shippingDetails: { state: "Nevada" } as Item["shippingDetails"],
+  });
+  try {
+    const abbreviation = renderer.root.findAllByType("span").find((node) =>
+      node.children.length === 1 && node.children[0] === "NV"
+    );
+    assert.ok(abbreviation, "state names should render as postal abbreviations");
+    assert.match(JSON.stringify(renderer.toJSON()), /Etsy import - check messages/);
+    assert.doesNotMatch(JSON.stringify(renderer.toJSON()), /ship to/i);
+  } finally {
+    act(() => renderer.unmount());
+  }
 });

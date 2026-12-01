@@ -457,8 +457,10 @@ export const ItemGroupSection = memo(function ItemGroupSection({
           <span className="font-semibold text-lg whitespace-nowrap leading-none transition-transform duration-200 ease-out group-hover:translate-x-2">
             {group.title === ItemStatus.Wip ? "WIP" : group.title}
             {isCollapsible && isCollapsed && group.title !== ItemStatus.Done && (
-              <span className="ml-2 font-normal text-[0.9625rem] opacity-70">
-                ({group.items.length} hidden)
+              <span className="ml-2 font-normal text-[0.9625rem]">
+                <span className="opacity-70">(</span>
+                <strong className="font-bold text-foreground">{group.items.length}</strong>
+                <span className="opacity-70">{" hidden)"}</span>
               </span>
             )}
             {group.title === ItemStatus.Done && inTransitCount > 0 && (
