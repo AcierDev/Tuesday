@@ -7,6 +7,7 @@ import { motion } from "framer-motion"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { PageToggle } from "@/components/ui/PageToggle"
+import { MobileCalendarLink } from "@/components/company-calendar/MobileCalendarLink"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 interface HeaderProps {
@@ -82,6 +83,7 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="hidden lg:block">
               <PageToggle currentPage="orders" />
             </div>
+            <MobileCalendarLink />
           </div>
 
           {/* Pill is a sibling of items (rendered first) so it always paints behind the

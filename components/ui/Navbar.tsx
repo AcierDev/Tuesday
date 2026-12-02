@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import {
   Calculator,
+  CalendarDays,
   Printer,
   PencilRuler,
   Menu,
@@ -52,7 +53,9 @@ type NavItem = NavLinkItem | DividerItem;
 
 // Orders / Weekly Planner / Production Planning live in the page-level
 // slider on the Orders + Planner headers — no longer surfaced in the navbar.
-const mainNavItems: NavItem[] = [];
+const mainNavItems: NavItem[] = [
+  { href: "/calendar", icon: CalendarDays, label: "Company Calendar" },
+];
 
 const bottomNavItems: NavLinkItem[] = [
   { href: "/print", icon: Printer, label: "Print", hotkey: "7" },

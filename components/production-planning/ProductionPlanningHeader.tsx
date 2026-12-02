@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { PageToggle } from "@/components/ui/PageToggle";
+import { MobileCalendarLink } from "@/components/company-calendar/MobileCalendarLink";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -56,6 +57,7 @@ export function ProductionPlanningHeader({
               </h1>
             </div>
 
+            <MobileCalendarLink />
             <div className="hidden lg:flex items-center gap-2">
               <PageToggle currentPage="planner" />
               <div className="inline-flex items-center rounded-full bg-gray-100 dark:bg-gray-800/60 p-1 ring-1 ring-inset ring-gray-200/60 dark:ring-gray-700/60">

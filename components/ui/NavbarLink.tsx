@@ -63,6 +63,8 @@ export function NavbarLink({
       >
         <Link
           href={href}
+          aria-label={label}
+          aria-current={isActive ? "page" : undefined}
           className={`flex items-center w-full rounded-lg text-sm font-medium
             px-3 py-3 ${isCollapsed ? "justify-center" : ""}
             ${
