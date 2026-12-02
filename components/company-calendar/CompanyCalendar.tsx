@@ -1,16 +1,23 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import {
   ArrowLeft, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight,
-  Download, MapPin, Moon, Sunset,
+  Download, History, MapPin, Moon, Plus, Sunset,
 } from "lucide-react";
 import {
   calendarDays, companyCalendar, getCalendarEntries, hendersonDay, nextHolidayClosure,
   type CalendarClosure, type CalendarEntry, type LimitedWorkDay,
 } from "@/lib/company-calendar";
+import type { CalendarNote } from "@/lib/company-calendar-entries";
 import { cn } from "@/utils/functions";
+import { CalendarFinder } from "./CalendarFinder";
+import {
+  CalendarEntryEditor, CalendarEntryHistory, CalendarNoteCard, useCalendarNotes,
+  type CalendarEditorState,
+} from "./CalendarNotes";
+import { calendarControl as control, calendarDate as dateLabel, calendarInstant as timeRange, calendarPrimary, calendarTime as timeLabel } from "./calendar-format";
 
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const months = ["January", "February", "March", "April", "May", "June", "July", "August",
@@ -20,52 +27,30 @@ const lastYear = Number(companyCalendar.end.slice(0, 4));
 const firstMonth = companyCalendar.start.slice(0, 7);
 const lastMonth = companyCalendar.end.slice(0, 7);
 const years = Array.from({ length: lastYear - firstYear + 1 }, (_, index) => firstYear + index);
-const limitedByDate = new Map(companyCalendar.limitedDays.map((day) => [day.date, day]));
-const dateFormat = new Intl.DateTimeFormat("en-US", {
-  timeZone: "UTC", weekday: "short", month: "short", day: "numeric",
-});
 const fullDateFormat = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC", weekday: "long", month: "long", day: "numeric", year: "numeric",
 });
-const localTimeFormat = new Intl.DateTimeFormat("en-US", {
-  timeZone: companyCalendar.timeZone, hour: "numeric", minute: "2-digit",
-});
-
-const dateLabel = (day: string) => dateFormat.format(new Date(`${day.slice(0, 10)}T12:00:00Z`));
-const timeLabel = (timestamp: string) => localTimeFormat.format(new Date(timestamp));
-const timeRange = (timestamp: string) => `${dateLabel(timestamp)} · ${timeLabel(timestamp)}`;
 const clampMonth = (month: string) => month < firstMonth ? firstMonth : month > lastMonth ? lastMonth : month;
-const control = "inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-white/10 bg-slate-900/80 px-3 text-sm font-medium text-slate-200 transition-colors hover:border-blue-400/40 hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 disabled:cursor-default disabled:opacity-40";
+const stackedCalendar = "(max-width: 1279px)";
 
 const entryStyle = {
   cutoff: { pill: "border-sky-400/20 bg-sky-400/10 text-sky-200", dot: "bg-sky-300" },
   closed: { pill: "border-indigo-400/20 bg-indigo-500/15 text-indigo-200", dot: "bg-indigo-300" },
   limited: { pill: "border-amber-400/20 bg-amber-400/10 text-amber-200", dot: "bg-amber-300" },
+  note: { pill: "border-teal-400/20 bg-teal-400/10 text-teal-200", dot: "bg-teal-300" },
 };
 
-function hasEarlierLimit(date: string): boolean {
-  const rule = limitedByDate.get(date)?.rule;
-  return rule === "after-midday" || rule === "chol-hamoed";
-}
-
 function shortEntry(entry: CalendarEntry): string {
-  if (entry.type === "cutoff") {
-    const label = hasEarlierLimit(entry.date) ? "Closes" : "Cutoff";
-    return `${label} ${timeLabel(entry.closure.startsAt)}`;
-  }
+  if (entry.type === "cutoff") return `Sundown ${timeLabel(entry.closure.startsAt)}`;
   if (entry.type === "closed") return entry.day.holiday ?? "Shabbat";
-  if (entry.limited.rule === "after-midday" && entry.at) return `Limited after ${timeLabel(entry.at)}`;
-  if (entry.limited.rule === "before-midday" && entry.at) return `Limited until ${timeLabel(entry.at)}`;
   if (entry.limited.rule === "chol-hamoed") return entry.limited.name.split(" · ")[0] + " · Limited";
-  return `${entry.limited.name} · Work custom`;
+  return entry.limited.name;
 }
 
 function limitedDescription(day: LimitedWorkDay): string {
   switch (day.rule) {
-    case "after-midday":
-      return "Limit ordinary work from halachic midday until the full holiday closure.";
-    case "before-midday":
-      return "Plan around the fast. Many avoid routine work until halachic midday.";
+    case "fast":
+      return "Jewish fast day. Plan around availability.";
     case "custom":
       return "Customs vary. Many avoid routine work and leave time for the mitzvot of Purim.";
     case "chol-hamoed":
@@ -86,12 +71,8 @@ function ClosureCard({ closure }: { closure: CalendarClosure }) {
       <h3 className="font-semibold leading-snug text-white">{closure.name}</h3>
       <dl className="mt-3 space-y-2.5 text-sm">
         <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
-          <dt className="text-slate-400">{hasEarlierLimit(closure.id) ? "Full closure starts" : "Work cutoff"}</dt>
+          <dt className="text-slate-400">Work stops at sundown</dt>
           <dd className="font-semibold tabular-nums text-sky-200">{timeRange(closure.startsAt)}</dd>
-        </div>
-        <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
-          <dt className="text-slate-400">Sunset</dt>
-          <dd className="tabular-nums text-slate-200">{timeLabel(closure.sunsetAt)}</dd>
         </div>
         <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
           <dt className="text-slate-400">Nightfall · closure ends</dt>
@@ -117,14 +98,11 @@ function LimitedCard({ day }: { day: LimitedWorkDay }) {
     <article className="rounded-xl border border-amber-400/15 bg-amber-400/[0.045] p-4">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <span className="rounded-full border border-amber-400/20 bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold text-amber-200">
-          {day.rule === "custom" ? "Work custom" : "Limited work"}
+          {day.rule === "chol-hamoed" ? "Limited work" : day.rule === "fast" ? "Fast day" : "Work custom"}
         </span>
         <span className="text-xs text-slate-400">{dateLabel(day.date)}</span>
       </div>
       <h3 className="font-semibold text-white">{day.name}</h3>
-      {day.at && <p className="mt-1 text-sm font-semibold tabular-nums text-amber-200">
-        {day.rule === "after-midday" ? "Limited after " : "Limited until "}{timeLabel(day.at)}
-      </p>}
       <p className="mt-1 text-sm leading-relaxed text-slate-300">{limitedDescription(day)}</p>
     </article>
   );
@@ -136,15 +114,27 @@ export function CompanyCalendar({ initialNow }: { initialNow: number }) {
   const [month, setMonth] = useState(() => clampMonth(today.slice(0, 7)));
   const [selection, setSelection] = useState<string | null>(null);
   const [showShabbat, setShowShabbat] = useState(false);
+  const [focusedDay, setFocusedDay] = useState<string | null>(null);
+  const [highlightedNote, setHighlightedNote] = useState<string>();
+  const [editor, setEditor] = useState<CalendarEditorState | null>(null);
+  const [history, setHistory] = useState<{ id: string | null } | null>(null);
+  const [author, setAuthor] = useState("");
+  const [notice, setNotice] = useState("");
+  const { notes, status: notesStatus, refresh, saveNote } = useCalendarNotes();
   const calendarRef = useRef<HTMLElement>(null);
   const agendaRef = useRef<HTMLElement>(null);
   const year = Number(month.slice(0, 4));
   const monthNumber = Number(month.slice(5));
   const days = calendarDays(month);
   const entries = useMemo(() => getCalendarEntries(showShabbat), [showShabbat]);
+  const activeNotes = notes.filter((note) => note.status === "active");
+  const monthStart = `${month}-01`;
+  const monthEnd = days.findLast((day) => day !== null) ?? monthStart;
+  const agendaNotes = activeNotes.filter((note) => note.startDate <= (selection ?? monthEnd) &&
+    note.endDate >= (selection ?? monthStart));
+  const tabDay = focusedDay?.startsWith(month) ? focusedDay : today.startsWith(month) ? today : monthStart;
   const next = nextHolidayClosure(now);
   const nextInProgress = next && Date.parse(next.startsAt) <= now;
-  const nextEve = next && limitedByDate.get(next.id);
 
   useEffect(() => {
     let timer: number;
@@ -166,7 +156,7 @@ export function CompanyCalendar({ initialNow }: { initialNow: number }) {
   }, []);
 
   useEffect(() => {
-    if (selection && window.matchMedia("(max-width: 767px)").matches) {
+    if (selection && window.matchMedia(stackedCalendar).matches) {
       agendaRef.current?.scrollIntoView({ block: "start" });
     }
   }, [selection]);
@@ -174,6 +164,7 @@ export function CompanyCalendar({ initialNow }: { initialNow: number }) {
   function changeMonth(value: string) {
     setMonth(clampMonth(value));
     setSelection(null);
+    setHighlightedNote(undefined);
   }
 
   function stepMonth(amount: number) {
@@ -187,10 +178,36 @@ export function CompanyCalendar({ initialNow }: { initialNow: number }) {
     changeMonth(hendersonDay(current).slice(0, 7));
   }
 
-  function showNextClosure(closure: CalendarClosure) {
-    const day = nextInProgress ? today : closure.id;
+  function jumpToDate(day: string, entryId?: string) {
     setMonth(clampMonth(day.slice(0, 7)));
     setSelection(day);
+    setFocusedDay(day);
+    setHighlightedNote(entryId);
+  }
+
+  function moveDayFocus(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const offsets: Record<string, number> = {
+      ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7,
+      Home: -(index % 7), End: 6 - index % 7,
+    };
+    const offset = offsets[event.key];
+    if (offset === undefined) return;
+    event.preventDefault();
+    const date = days[index + offset];
+    if (date) calendarRef.current?.querySelector<HTMLButtonElement>(`[data-calendar-day="${date}"]`)?.focus();
+  }
+
+  function addEntry() {
+    const date = selection ?? (today.startsWith(month) ? today : monthStart);
+    setEditor({ mode: "create", date });
+  }
+
+  function onNoteSaved(note: CalendarNote) {
+    saveNote(note);
+    setAuthor(note.author);
+    setEditor(null);
+    setNotice(note.status === "canceled" ? "Entry canceled. Its history is preserved." : "Calendar entry saved.");
+    if (note.status === "active") jumpToDate(note.startDate, note.id);
   }
 
   const visibleEntries = selection
@@ -205,7 +222,7 @@ export function CompanyCalendar({ initialNow }: { initialNow: number }) {
   });
 
   return (
-    <div className="min-h-screen bg-slate-950 px-3 pb-24 pt-4 text-slate-100 sm:px-6 sm:pt-6 lg:px-8">
+    <div className="min-h-screen bg-[radial-gradient(ellipse_at_top_left,#101e36_0%,#020617_58%)] px-3 pb-24 pt-4 text-slate-100 sm:px-6 sm:pt-6 lg:px-8">
       <div className="mx-auto max-w-[1440px]">
         <header className="mb-5">
           <Link href="/orders" className="mb-4 inline-flex items-center gap-1.5 rounded text-sm text-slate-400 hover:text-sky-200 focus-visible:outline focus-visible:outline-sky-400">
@@ -223,9 +240,15 @@ export function CompanyCalendar({ initialNow }: { initialNow: number }) {
                 </p>
               </div>
             </div>
-            <a href="/calendar/closures.ics" className={control}>
-              <Download size={15} aria-hidden="true" /> Export holiday closures
-            </a>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={calendarPrimary} onClick={addEntry}><Plus size={16} aria-hidden="true" /> Add entry</button>
+              <button type="button" className={control} onClick={() => { void refresh(); setHistory({ id: null }); }}>
+                <History size={15} aria-hidden="true" /> History
+              </button>
+              <a href="/calendar/closures.ics" className={control} aria-label="Export holiday closures">
+                <Download size={15} aria-hidden="true" /> Export
+              </a>
+            </div>
           </div>
         </header>
 
@@ -235,17 +258,14 @@ export function CompanyCalendar({ initialNow }: { initialNow: number }) {
               <p className="text-[11px] font-semibold uppercase tracking-[0.15em] text-sky-200">
                 {nextInProgress ? "Closed now" : "Next holiday closure"}
               </p>
-              <button type="button" onClick={() => showNextClosure(next)} className="mt-1 inline-flex items-center gap-2 rounded text-left text-xl font-semibold tracking-tight text-white hover:text-sky-200 focus-visible:outline focus-visible:outline-sky-400">
+              <button type="button" onClick={() => jumpToDate(nextInProgress ? today : next.id)} className="mt-1 inline-flex items-center gap-2 rounded text-left text-2xl font-semibold tracking-tight text-white hover:text-sky-200 focus-visible:outline focus-visible:outline-sky-400">
                 {next.name}<ArrowUpRight size={18} aria-hidden="true" className="shrink-0 text-sky-300" />
               </button>
-              {nextEve?.rule === "after-midday" && nextEve.at && !nextInProgress && (
-                <p className="mt-1 text-xs text-amber-200">Erev Pesach · Limited work after {timeLabel(nextEve.at)}</p>
-              )}
             </div>
             <dl className="grid grid-cols-2 items-start gap-3 border-t border-white/10 pt-3 sm:gap-5 md:border-l md:border-t-0 md:pl-5 md:pt-0">
               <div>
-                <dt className="flex items-center gap-1.5 text-xs text-slate-300"><Sunset size={14} aria-hidden="true" className="text-sky-300" /> Full closure starts</dt>
-                <dd className="mt-1 text-sm font-semibold tabular-nums text-white sm:text-base">{timeRange(next.startsAt)}</dd>
+                <dt className="flex items-center gap-1.5 text-xs text-slate-300"><Sunset size={14} aria-hidden="true" className="text-sky-300" /> Work stops at sundown</dt>
+                <dd className="mt-1 text-sm font-bold tabular-nums text-sky-100 sm:text-base">{timeRange(next.startsAt)}</dd>
               </div>
               <div>
                 <dt className="flex items-center gap-1.5 text-xs text-slate-300"><Moon size={14} aria-hidden="true" className="text-indigo-300" /> Ends at nightfall</dt>
@@ -254,6 +274,8 @@ export function CompanyCalendar({ initialNow }: { initialNow: number }) {
             </dl>
           </section>
         )}
+        <CalendarFinder now={now} notes={activeNotes} onJump={jumpToDate} />
+        {notice && <p className="mb-3 text-sm text-teal-200" role="status">{notice}</p>}
 
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_350px]">
           <section ref={calendarRef} aria-label="Monthly calendar" className="glass-surface min-w-0 scroll-mt-3 overflow-hidden rounded-2xl">
@@ -283,36 +305,51 @@ export function CompanyCalendar({ initialNow }: { initialNow: number }) {
                 <div key={day} className="px-1 py-2 text-center text-xs font-semibold text-slate-400 sm:px-2">{day}</div>
               ))}
             </div>
-            <div className="grid grid-cols-7 gap-px border-y border-white/10 bg-white/10" aria-label={`${months[monthNumber - 1]} ${year}`}>
+            <p className="sr-only" id="company-calendar-keys">Use arrow keys to move between dates. Press Enter to show a date.</p>
+            <div className="grid grid-cols-7 gap-px border-y border-white/10 bg-white/10" role="group" aria-label={`${months[monthNumber - 1]} ${year}`} aria-describedby="company-calendar-keys">
               {days.map((date, index) => {
                 const dayEntries = date ? entries.get(date) ?? [] : [];
+                const dayNotes = date ? activeNotes.filter((note) => note.startDate <= date && note.endDate >= date) : [];
                 const isToday = date === today;
                 const selected = date === selection;
                 const closed = dayEntries.some((entry) => entry.type === "closed");
-                const cellClass = cn("flex min-h-[48px] min-w-0 flex-col gap-1 p-1 text-left sm:min-h-[80px] sm:p-2",
+                const cellClass = cn("flex min-h-[46px] min-w-0 flex-col gap-1 p-1 text-left sm:min-h-[74px] sm:p-2",
                   !date ? "bg-slate-950/75" : closed ? "bg-[#171d38]" : index % 7 === 0 || index % 7 === 6 ? "bg-[#0d1323]" : "bg-[#101727]",
-                  date && dayEntries.length > 0 && "transition-colors hover:bg-slate-800 focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400",
-                  date && selected && "z-10 ring-1 ring-inset ring-sky-400");
+                  date && "transition-colors hover:bg-slate-800 focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400",
+                  date && selected && "z-10 bg-sky-900/50 ring-1 ring-inset ring-sky-400");
                 if (!date) return <div key={`empty-${index}`} aria-hidden="true" className={cellClass} />;
                 const number = <span className={cn("grid size-6 place-items-center rounded-md text-xs font-semibold tabular-nums",
                   isToday ? "bg-sky-300 text-slate-950" : "text-slate-200")} aria-current={isToday ? "date" : undefined}>
                   {Number(date.slice(8))}
                 </span>;
-                if (dayEntries.length === 0) return <div key={date} className={cellClass}>{number}</div>;
+                const description = [
+                  ...dayEntries.map((entry) => entry.type === "cutoff" ? `${entry.closure.name}, ${shortEntry(entry)}` :
+                    entry.type === "closed" ? `Closed, ${shortEntry(entry)}` : shortEntry(entry)),
+                  ...dayNotes.map((note) => note.title),
+                ];
                 return (
-                  <button type="button" key={date} className={cellClass} aria-pressed={selected}
-                    aria-label={`${fullDateFormat.format(new Date(`${date}T12:00:00Z`))}. ${dayEntries.map((entry) =>
-                      entry.type === "cutoff" ? `${entry.closure.name}, ${shortEntry(entry)}` :
-                        entry.type === "closed" ? `Closed, ${shortEntry(entry)}` : shortEntry(entry)).join(". ")}`}
-                    onClick={() => setSelection(selected ? null : date)}>
+                  <button type="button" key={date} className={cellClass} aria-pressed={selected} data-calendar-day={date}
+                    tabIndex={date === tabDay ? 0 : -1}
+                    aria-label={[fullDateFormat.format(new Date(`${date}T12:00:00Z`)), ...description].join(". ")}
+                    onFocus={() => setFocusedDay(date)} onKeyDown={(event) => moveDayFocus(event, index)}
+                    onClick={() => {
+                      setHighlightedNote(undefined);
+                      setSelection(selected ? null : date);
+                    }}>
                     {number}
                     <span aria-hidden="true" className="flex gap-1 pl-1 sm:hidden">
                       {dayEntries.map((entry) => <span key={entry.type} className={cn("size-1.5 rounded-full", entryStyle[entry.type].dot)} />)}
+                      {dayNotes.length > 0 && <span className={cn("size-1.5 rounded-full", entryStyle.note.dot)} />}
                     </span>
                     <span aria-hidden="true" className="hidden w-full space-y-1 sm:block">
                       {dayEntries.map((entry) => <span key={entry.type} className={cn("block truncate rounded border px-1.5 py-0.5 text-[10px] font-semibold leading-tight lg:text-[11px]", entryStyle[entry.type].pill)}>
                         {shortEntry(entry)}
                       </span>)}
+                      {dayNotes.length > 0 && (
+                        <span className={cn("block truncate rounded border px-1.5 py-0.5 text-[10px] font-semibold leading-tight lg:text-[11px]", entryStyle.note.pill)}>
+                          {dayNotes.length === 1 ? dayNotes[0]?.title : `${dayNotes.length} team entries`}
+                        </span>
+                      )}
                     </span>
                   </button>
                 );
@@ -320,7 +357,7 @@ export function CompanyCalendar({ initialNow }: { initialNow: number }) {
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 p-3 sm:p-4">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-300">
-                {([["cutoff", "Work cutoff"], ["closed", "Closed"], ["limited", "Limited work"]] as const).map(([type, label]) => (
+                {([["cutoff", "Sundown"], ["closed", "Closed"], ["limited", "Observance"], ["note", "Team entry"]] as const).map(([type, label]) => (
                   <span key={type} className="inline-flex items-center gap-1.5"><span className={cn("size-2 rounded-full", entryStyle[type].dot)} />{label}</span>
                 ))}
               </div>
@@ -335,32 +372,47 @@ export function CompanyCalendar({ initialNow }: { initialNow: number }) {
           </section>
 
           <section ref={agendaRef} aria-label="Calendar agenda" className="glass-surface scroll-mt-3 rounded-2xl p-3 sm:p-4">
-            <div className="mb-3 flex items-center justify-between gap-2 px-1">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
               <h2 className="font-semibold text-white">{selection ? dateLabel(selection) : `${months[monthNumber - 1]} schedule`}</h2>
+              <div className="flex items-center gap-2">
+                {selection && <button type="button" onClick={addEntry} className="flex items-center gap-1 rounded px-1 py-1 text-xs font-semibold text-teal-200 hover:bg-teal-400/10 focus-visible:outline focus-visible:outline-sky-400"><Plus size={13} aria-hidden="true" /> Add here</button>}
               {selection && <button type="button" onClick={() => {
                 setSelection(null);
-                if (window.matchMedia("(max-width: 767px)").matches) {
+                setHighlightedNote(undefined);
+                if (window.matchMedia(stackedCalendar).matches) {
                   calendarRef.current?.scrollIntoView({ block: "start" });
                 }
               }} className="rounded text-xs font-semibold text-sky-300 hover:text-sky-100 focus-visible:outline focus-visible:outline-sky-400">Show month</button>}
+              </div>
             </div>
             <div className="space-y-2.5">
+              {notesStatus === "error" && (
+                <p className="rounded-lg border border-rose-300/20 p-3 text-sm text-rose-200" role="alert">
+                  Team entries could not load. <button type="button" className="underline" onClick={() => void refresh()}>Try again</button>
+                </p>
+              )}
+              {agendaNotes.map((note) => <CalendarNoteCard key={note.id} note={note} highlighted={highlightedNote === note.id}
+                onEdit={setEditor} onHistory={(id) => setHistory({ id })} />)}
               {agenda.map((entry) => entry.closure
                 ? <ClosureCard key={`closure-${entry.closure.id}`} closure={entry.closure} />
                 : <LimitedCard key={`limited-${entry.date}`} day={entry.limited} />)}
-              {agenda.length === 0 && (
+              {agenda.length === 0 && agendaNotes.length === 0 && notesStatus === "ready" && (
                 <p className="rounded-xl border border-dashed border-white/10 px-4 py-6 text-sm text-slate-400">
-                  {selection ? "No events on this date." : "No holiday closures or limited-work days this month."}
+                  {selection ? "No events on this date." : "No closures or team entries this month."}
                 </p>
               )}
             </div>
           </section>
         </div>
         <footer className="mt-4 max-w-4xl space-y-1 text-xs leading-relaxed text-slate-400">
-          <p>Orthodox diaspora schedule through December {lastYear}. Full closures start at candle lighting, about 18 minutes before sunset, and end at 8.5° nightfall. Some practices vary by community.</p>
+          <p>Jewish holidays follow the Orthodox diaspora calendar through December {lastYear}. Everwood’s schedule uses local sundown and ends closures at nightfall.</p>
           <p>Dates and times from <a className="text-sky-300 underline decoration-sky-500/50 underline-offset-2" href="https://www.hebcal.com/home/195/jewish-calendar-rest-api" target="_blank" rel="noreferrer">Hebcal</a> (<a className="text-sky-300 underline decoration-sky-500/50 underline-offset-2" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>).</p>
         </footer>
       </div>
+      {editor && <CalendarEntryEditor edit={editor} author={author} onSaved={onNoteSaved} onClose={() => setEditor(null)} onConflict={() => void refresh()} />}
+      {history && <CalendarEntryHistory notes={notes} listStatus={notesStatus} onRetryList={() => void refresh()}
+        initialId={history.id} onClose={() => setHistory(null)}
+        onRestore={(note) => { setHistory(null); setEditor({ mode: "restore", note }); }} />}
     </div>
   );
 }

@@ -39,12 +39,11 @@ function festivalName(title) {
   throw new Error(`Unrecognized work-prohibited holiday: ${title}`);
 }
 
-function limitedDay(item, midday) {
+function limitedDay(item) {
   const name = item.title_orig ?? item.title;
   const common = { date: item.date, hebrewDate: item.hdate };
-  if (name === "Erev Pesach") return { ...common, name, rule: "after-midday", at: midday };
   if (name.startsWith("Tish'a B'Av") || /^Tish.a B.Av/.test(name)) {
-    return { ...common, name: "Tisha B’Av", rule: "before-midday", at: midday };
+    return { ...common, name: "Tisha B’Av", rule: "fast" };
   }
   if (name === "Purim") return { ...common, name, rule: "custom" };
   if (name.includes("(CH''M)") || name.endsWith("(Hoshana Raba)")) {
@@ -56,10 +55,9 @@ function limitedDay(item, midday) {
 const years = Array.from({ length: lastYear - firstYear + 1 }, (_, index) => firstYear + index);
 const items = [];
 const sunset = {};
-const midday = {};
 for (const year of years) {
   const sources = await Promise.all([
-    hebcal("/hebcal", { v: "1", year: String(year), maj: "on", min: "on", mf: "on", c: "on", b: "18", M: "on", geo: "geoname" }),
+    hebcal("/hebcal", { v: "1", year: String(year), maj: "on", min: "on", mf: "on", c: "on", M: "on", geo: "geoname" }),
     hebcal("/zmanim", { start: `${year}-03-01`, end: `${year}-08-16` }),
     hebcal("/zmanim", { start: `${year}-08-17`, end: `${year}-12-31` }),
     hebcal("/zmanim", { start: `${year}-01-01`, end: shiftDay(`${year}-03-01`, -1) }),
@@ -67,12 +65,9 @@ for (const year of years) {
   items.push(...sources[0].items);
   for (const { times } of sources.slice(1)) {
     Object.assign(sunset, times.sunset);
-    Object.assign(midday, times.chatzot);
   }
 }
 
-const candles = new Map(items.filter((item) => item.category === "candles")
-  .map((item) => [dateKey(item.date), item.date]));
 const nightfall = new Map(items.filter((item) => item.category === "havdalah")
   .map((item) => [dateKey(item.date), item.date]));
 const holidayByDate = new Map(items.filter((item) => item.yomtov === true)
@@ -93,10 +88,9 @@ for (const date of [...closedDates].sort()) {
 
 const closures = blocks.map((dates) => {
   const eve = shiftDay(dates[0], -1);
-  const startsAt = candles.get(eve);
-  const sunsetAt = sunset[eve];
+  const startsAt = sunset[eve];
   const endsAt = nightfall.get(dates.at(-1));
-  if (!startsAt || !sunsetAt || !endsAt || !(startsAt < sunsetAt && sunsetAt < endsAt)) {
+  if (!startsAt || !endsAt || !(startsAt < endsAt)) {
     throw new Error(`Missing or invalid closure times for ${eve}`);
   }
   const holidays = dates.map((date) => holidayByDate.get(date)).filter(Boolean);
@@ -109,14 +103,11 @@ const closures = blocks.map((dates) => {
   const festivalShabbat = names.length === 0 && dates.some((date) => intermediateDates.has(date));
   return { id: eve, kind: names.length ? "holiday" : "shabbat", name: names.join(" & ") ||
       (festivalShabbat ? "Shabbat · Chol HaMoed" : "Shabbat"), ...(festivalShabbat && { festivalShabbat }),
-    startsAt, sunsetAt, endsAt, days };
+    startsAt, endsAt, days };
 });
 
 const limitedDays = items.filter((item) => item.category === "holiday" && !closedDates.has(item.date))
-  .map((item) => limitedDay(item, midday[item.date])).filter(Boolean);
-if (limitedDays.some((day) => day.rule.endsWith("midday") && !day.at)) {
-  throw new Error("Missing halachic midday for a limited-work day");
-}
+  .map(limitedDay).filter(Boolean);
 
 // Fail instead of silently replacing good coverage if the upstream shape changes.
 for (const year of years) {

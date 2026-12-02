@@ -13,7 +13,6 @@ export type CalendarClosure = {
   name: string;
   festivalShabbat?: boolean;
   startsAt: string;
-  sunsetAt: string;
   endsAt: string;
   days: ClosureDay[];
 };
@@ -22,8 +21,7 @@ export type LimitedWorkDay = {
   date: string;
   name: string;
   hebrewDate: string;
-  rule: "chol-hamoed" | "before-midday" | "after-midday" | "custom";
-  at?: string;
+  rule: "chol-hamoed" | "fast" | "custom";
 };
 
 type CompanyCalendar = {
@@ -39,7 +37,7 @@ export const companyCalendar = generatedCalendar as CompanyCalendar;
 export type CalendarEntry =
   | { type: "cutoff"; date: string; closure: CalendarClosure }
   | { type: "closed"; date: string; closure: CalendarClosure; day: ClosureDay }
-  | { type: "limited"; date: string; limited: LimitedWorkDay; at?: string; closure?: undefined };
+  | { type: "limited"; date: string; limited: LimitedWorkDay; closure?: undefined };
 
 const localDayFormat = new Intl.DateTimeFormat("en-CA", {
   timeZone: companyCalendar.timeZone,
@@ -77,7 +75,7 @@ export function getCalendarEntries(showShabbat: boolean): Map<string, CalendarEn
     for (const day of closure.days) add({ date: day.date, type: "closed", day, closure });
   }
   for (const limited of companyCalendar.limitedDays) {
-    add({ date: limited.date, type: "limited", limited, at: limited.at });
+    add({ date: limited.date, type: "limited", limited });
   }
   return entries;
 }
@@ -87,6 +85,25 @@ export function nextHolidayClosure(value: string | number | Date): CalendarClosu
   return companyCalendar.closures.find(
     (closure) => closure.kind === "holiday" && Date.parse(closure.endsAt) > timestamp
   );
+}
+
+const holidayAliases: Record<string, string> = {
+  Pesach: "Passover",
+  Shavuot: "Shavuos Pentecost",
+  Sukkot: "Sukkos Booths Tabernacles",
+  "Rosh Hashanah": "Rosh Hashana Jewish New Year",
+  "Yom Kippur": "Day of Atonement",
+  "Shemini Atzeret & Simchat Torah": "Shmini Atzeret Simchas Torah",
+};
+
+export function findHolidayClosures(query: string): CalendarClosure[] {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return companyCalendar.closures.filter((closure) => {
+    if (closure.kind !== "holiday") return false;
+    const base = closure.name.split(" · ")[0] ?? closure.name;
+    const terms = `${closure.name} ${holidayAliases[base] ?? ""} ${closure.id}`.toLowerCase();
+    return words.every((word) => terms.includes(word));
+  });
 }
 
 export function holidayClosuresIcs(): string {
@@ -103,7 +120,7 @@ export function holidayClosuresIcs(): string {
       `DTSTART:${stamp(event.startsAt)}`,
       `DTEND:${stamp(event.endsAt)}`,
       `SUMMARY:${escape(`Closed · ${event.name}`)}`,
-      "DESCRIPTION:Henderson NV. Times from Hebcal.com (CC BY 4.0).",
+      "DESCRIPTION:Everwood closure. Times from Hebcal.com (CC BY 4.0).",
       "TRANSP:OPAQUE",
       "END:VEVENT",
     ]),

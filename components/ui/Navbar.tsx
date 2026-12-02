@@ -80,6 +80,7 @@ const isInputElement = (element: Element | null): boolean => {
   return (
     tagName === "input" ||
     tagName === "textarea" ||
+    tagName === "select" ||
     element.getAttribute("contenteditable") === "true"
   );
 };

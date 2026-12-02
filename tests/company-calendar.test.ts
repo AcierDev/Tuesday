@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   calendarDays,
   companyCalendar,
+  findHolidayClosures,
   getCalendarEntries,
   hendersonDay,
   holidayClosuresIcs,
@@ -21,21 +22,19 @@ test("covers all 13 diaspora festival days annually through 2029", () => {
   }
 });
 
-test("Pesach uses Henderson candle lighting, sunset and uninterrupted Shabbat", () => {
+test("Pesach uses Henderson sundown and uninterrupted Shabbat with one cutoff on the eve", () => {
   const first = nextHolidayClosure("2027-04-21T19:30:00-07:00");
   assert.equal(first?.name, "Pesach · First days");
-  assert.equal(first.startsAt, "2027-04-21T19:00:00-07:00");
-  assert.equal(first.sunsetAt, "2027-04-21T19:19:00-07:00");
+  assert.equal(first.startsAt, "2027-04-21T19:19:00-07:00");
   assert.equal(first.endsAt, "2027-04-24T20:02:00-07:00");
   assert.deepEqual(first.days.map((day) => day.date), ["2027-04-22", "2027-04-23", "2027-04-24"]);
-  assert.equal(getCalendarEntries(false).get("2027-04-21")?.find((entry) => entry.type === "limited")?.at,
-    "2027-04-21T12:39:00-07:00");
+  assert.deepEqual(getCalendarEntries(false).get("2027-04-21")?.map((entry) => entry.type), ["cutoff"]);
 });
 
 test("consecutive Shabbat and Yom Tov close from Friday without reopening on Saturday", () => {
   const closure = nextHolidayClosure("2029-05-18T12:00:00-07:00");
   assert.equal(closure?.name, "Shavuot");
-  assert.equal(closure.startsAt, "2029-05-18T19:23:00-07:00");
+  assert.equal(closure.startsAt, "2029-05-18T19:42:00-07:00");
   assert.equal(closure.endsAt, "2029-05-21T20:28:00-07:00");
   assert.equal(getCalendarEntries(false).get("2029-05-19")?.[0]?.type, "closed");
 });
@@ -62,7 +61,15 @@ test("month grids and local date are independent of the browser time zone", () =
 test("calendar export includes timed closures with time zone offsets applied", () => {
   const calendar = holidayClosuresIcs();
   assert.equal(calendar.match(/BEGIN:VEVENT/g)?.length, 28);
-  assert.match(calendar, /DTSTART:20270422T020000Z\r\nDTEND:20270425T030200Z/);
+  assert.match(calendar, /DTSTART:20270422T021900Z\r\nDTEND:20270425T030200Z/);
   assert.doesNotMatch(calendar, /SUMMARY:Closed · Shabbat\r\n/);
   assert.ok(calendar.endsWith("END:VCALENDAR\r\n"));
+});
+
+test("holiday search handles common alternate names and years", () => {
+  assert.deepEqual(findHolidayClosures("  passover 2028 ").map((closure) => closure.id),
+    ["2028-04-10", "2028-04-16"]);
+  assert.equal(findHolidayClosures("Simchat Torah 2029")[0]?.id, "2029-09-30");
+  assert.equal(findHolidayClosures("rosh hashana 2027")[0]?.id, "2027-10-01");
+  assert.equal(findHolidayClosures("Thanksgiving").length, 0);
 });

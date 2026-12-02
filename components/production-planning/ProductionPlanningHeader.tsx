@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { PageToggle } from "@/components/ui/PageToggle";
-import { MobileCalendarLink } from "@/components/company-calendar/MobileCalendarLink";
+import { CompanyCalendarLink } from "@/components/company-calendar/CompanyCalendarLink";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -48,16 +48,16 @@ export function ProductionPlanningHeader({
   return (
     <div className="select-none bg-white/80 dark:bg-gray-950/80 backdrop-blur-md border-b border-gray-200/80 dark:border-gray-800 sticky top-0 z-50">
       <div className="max-w-full mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 lg:gap-4 py-2 lg:py-3">
-          <div className="flex items-center justify-between lg:justify-start gap-2 sm:gap-4 lg:flex-shrink-0">
-            <div className="flex items-center gap-3 sm:min-w-[220px]">
+        <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-center lg:justify-between gap-2 lg:gap-3 py-2 lg:py-3">
+          <div className="flex items-center justify-between lg:justify-start gap-2 sm:gap-4 lg:gap-3 lg:flex-shrink-0">
+            <div className="flex items-center gap-3 sm:min-w-[220px] lg:min-w-0">
               <span className="hidden sm:block h-7 w-1 rounded-full bg-gradient-to-b from-blue-500 to-blue-600" />
               <h1 className="heading-tool">
                 Production Planner
               </h1>
             </div>
 
-            <MobileCalendarLink />
+            <CompanyCalendarLink />
             <div className="hidden lg:flex items-center gap-2">
               <PageToggle currentPage="planner" />
               <div className="inline-flex items-center rounded-full bg-gray-100 dark:bg-gray-800/60 p-1 ring-1 ring-inset ring-gray-200/60 dark:ring-gray-700/60">
@@ -160,7 +160,7 @@ export function ProductionPlanningHeader({
           </div>
 
           {/* Right group: action buttons (desktop only) */}
-          <div className="hidden lg:flex items-center gap-2 sm:flex-shrink-0">
+          <div className="hidden lg:flex lg:ml-auto items-center gap-2 sm:flex-shrink-0">
             <button
               type="button"
               onClick={onAutoFill}
