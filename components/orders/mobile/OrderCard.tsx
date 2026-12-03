@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { EtsyImportReviewBadge } from "@/components/orders/EtsyImportReviewBadge";
+import { isOrderTouchUpKit, OrderTouchUpKitBadge } from "@/components/orders/OrderTouchUpKitBadge";
 import { destinationStateCode, OrderDestinationState } from "@/components/orders/OrderDestinationState";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/utils/functions";
@@ -35,6 +36,8 @@ export const OrderCard: React.FC<OrderCardProps> = React.memo(
 
     const daysRemaining = getDaysRemaining(item.dueDate || "");
     const isPastDue = daysRemaining < 0;
+    const stateCode = destinationStateCode(item.shippingDetails?.state);
+    const touchUpKit = isOrderTouchUpKit(item);
 
     const tags = [];
     if (item.tags?.isVertical)
@@ -66,7 +69,12 @@ export const OrderCard: React.FC<OrderCardProps> = React.memo(
             {/* Header Line */}
             <div className="mb-2 flex flex-col items-start gap-1 text-sm font-medium text-gray-200">
               <span className="max-w-full truncate">{parsedCustomerName}</span>
-              <OrderDestinationState code={destinationStateCode(item.shippingDetails?.state)} />
+              {(touchUpKit || stateCode) && (
+                <div className="flex flex-wrap items-center gap-1">
+                  {touchUpKit && <OrderTouchUpKitBadge notes={item.notes} />}
+                  <OrderDestinationState code={stateCode} />
+                </div>
+              )}
             </div>
 
             <div className="flex gap-3">

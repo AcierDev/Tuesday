@@ -21,6 +21,7 @@ import { OrderNameDisplay } from "@/components/orders/name-tokens";
 import { ORDER_ROW_LAYOUT } from "@/config/order-attention-layout";
 import { OrderWipBadge } from "@/components/orders/OrderWipBadge";
 import { EtsyImportReviewBadge } from "@/components/orders/EtsyImportReviewBadge";
+import { isOrderTouchUpKit, OrderTouchUpKitBadge } from "@/components/orders/OrderTouchUpKitBadge";
 import { destinationStateCode, OrderDestinationState } from "@/components/orders/OrderDestinationState";
 import { needsEtsyImportReview } from "@/lib/etsy/import-review";
 import { isOrderWip } from "@/lib/order-wip";
@@ -72,6 +73,7 @@ export const NameCell: React.FC<NameCellProps> = ({
   tags,
 }) => {
   const stateCode = destinationStateCode(item.shippingDetails?.state);
+  const touchUpKit = isOrderTouchUpKit(item);
   const [inputValue, setInputValue] = useState(columnValue.text || "");
   const [isEditing, setIsEditing] = useState(false);
   const previousValueRef = useRef(columnValue.text);
@@ -228,8 +230,9 @@ export const NameCell: React.FC<NameCellProps> = ({
             onClick={isTouch ? undefined : handleFocus}
           >
             <OrderNameDisplay rawName={inputValue} compact extraBadge={
-              stateCode || scheduleBadge || isOrderWip(item) || needsEtsyImportReview(item)
+              touchUpKit || stateCode || scheduleBadge || isOrderWip(item) || needsEtsyImportReview(item)
                 ? <>
+                    {touchUpKit && <OrderTouchUpKitBadge notes={item.notes} compact />}
                     <OrderDestinationState code={stateCode} />
                     {scheduleBadge}
                     <OrderWipBadge item={item} />

@@ -4,6 +4,7 @@ import { createRequire, Module } from "node:module";
 import React from "react";
 import TestRenderer, { act, type ReactTestRenderer } from "react-test-renderer";
 import { create } from "zustand";
+import { PopoverContent } from "../components/ui/popover";
 import { ItemStatus, type Item } from "../typings/types";
 
 const require = createRequire(import.meta.url);
@@ -13,6 +14,7 @@ const ORDER: Item = {
 };
 let touch = false;
 let NameCell: typeof import("../components/cells/NameCell").NameCell;
+let OrderCard: typeof import("../components/orders/mobile/OrderCard").OrderCard;
 const originalWindow = (globalThis as { window?: unknown }).window;
 
 before(async () => {
@@ -35,6 +37,7 @@ before(async () => {
     Tooltip: passthrough, TooltipTrigger: passthrough, TooltipContent: passthrough,
   });
   (globalThis as { React?: typeof React }).React = React;
+  ({ OrderCard } = await import("../components/orders/mobile/OrderCard"));
   (globalThis as { window?: unknown }).window = {
     matchMedia: () => ({ matches: touch, addEventListener() {}, removeEventListener() {} }),
   };
@@ -51,6 +54,14 @@ async function render(item = ORDER) {
     renderer = TestRenderer.create(
       <NameCell item={item} columnValue={{ text: item.customerName!, columnName: "Customer Name" }} />
     );
+  });
+  return renderer!;
+}
+
+async function renderMobile(item: Item) {
+  let renderer: ReactTestRenderer;
+  await act(async () => {
+    renderer = TestRenderer.create(<OrderCard item={item} onSelect={() => undefined} />);
   });
   return renderer!;
 }
@@ -94,5 +105,84 @@ test("shows the destination state abbreviation as a tag alongside the name badge
     assert.doesNotMatch(JSON.stringify(renderer.toJSON()), /ship to/i);
   } finally {
     act(() => renderer.unmount());
+  }
+});
+
+test("desktop and mobile mark touch-up kits from dedicated notes or legacy customer names", async () => {
+  const kits = [
+    { ...ORDER, notes: "Touch-up kit\nInclude paint and brushes." },
+    { ...ORDER, customerName: "Jane Doe touch up (colors 7 and 8)" },
+    { ...ORDER, customerName: "Jane Doe Touch-up paint" },
+    { ...ORDER, customerName: "Jane Doe touch ups #7 #8", size: "1x1" },
+  ];
+  for (const kit of kits) {
+    const desktop = await render(kit);
+    const mobile = await renderMobile(kit);
+    try {
+      assert.match(JSON.stringify(desktop.toJSON()), /data-touch-up-kit/);
+      assert.match(JSON.stringify(mobile.toJSON()), /data-touch-up-kit/);
+    } finally {
+      act(() => { desktop.unmount(); mobile.unmount(); });
+    }
+  }
+});
+
+test("hardware and ordinary artwork touch-up instructions do not confer kit status", async () => {
+  const orders = [
+    { ...ORDER, size: "1×1", design: "Custom", notes: "Hardware only. A touch-up kit was sent separately.\nhttps://www.etsy.com/messages/12345" },
+    { ...ORDER, customerName: "Jane Doe 1x1 hardware (touch up screw heads)", size: "1x1" },
+    { ...ORDER, customerName: "Jane Doe touch up before packing", size: "18x24" },
+  ];
+  for (const order of orders) {
+    const desktop = await render(order);
+    const mobile = await renderMobile(order);
+    try {
+      assert.doesNotMatch(JSON.stringify(desktop.toJSON()), /data-touch-up-kit/);
+      assert.doesNotMatch(JSON.stringify(mobile.toJSON()), /data-touch-up-kit|Etsy help thread/);
+    } finally {
+      act(() => { desktop.unmount(); mobile.unmount(); });
+    }
+  }
+});
+
+test("a kit links its exact Etsy help thread and keeps link activation separate from the row", async () => {
+  const thread = "https://www.etsy.com/messages/12345";
+  const details = "Paint and brush\nReplacement glue\nOriginal receipt 42";
+  const kit = { ...ORDER, customerName: "Jane Doe touch up kit", notes: `${details}\nEtsy help thread:\n${thread}` };
+  const desktop = await render(kit);
+  const mobile = await renderMobile(kit);
+  try {
+    for (const renderer of [desktop, mobile]) {
+      const anchor = renderer.root.findAllByType("a").find((node) => node.props.href === thread);
+      assert.ok(anchor);
+      assert.deepEqual(anchor.children, ["Etsy help thread"]);
+      assert.equal(anchor.props.target, "_blank");
+      assert.equal(anchor.props.rel, "noopener noreferrer");
+      let stopped = 0;
+      for (const handler of ["onClick", "onPointerDown", "onKeyDown"]) {
+        anchor.props[handler]({ stopPropagation: () => { stopped += 1; } });
+      }
+      assert.equal(stopped, 3);
+      const popover = renderer.root.findAllByType(PopoverContent).find((node) => node.props["aria-label"] === "Touch-up kit details");
+      assert.deepEqual(popover?.props.children.map((child: React.ReactElement) => child.props.children ?? child.props.href), [details, thread]);
+    }
+  } finally {
+    act(() => { desktop.unmount(); mobile.unmount(); });
+  }
+});
+
+test("kit notes do not link unrelated domains, paths, or nested URLs", async () => {
+  const kit = { ...ORDER, customerName: "Jane Doe touch up kit" };
+  for (const notes of [
+    "http://www.etsy.com/messages/12", "https://etsy.com.evil.example/messages/12",
+    "https://www.etsy.com/listing/12", "https://www.etsy.com/messages/12/more",
+    "https://www.etsy.com/messages/12?example=true", "https://other.example/?url=https://www.etsy.com/messages/12",
+  ]) {
+    const mobile = await renderMobile({ ...kit, notes });
+    try {
+      assert.doesNotMatch(JSON.stringify(mobile.toJSON()), /Etsy help thread/);
+    } finally {
+      act(() => mobile.unmount());
+    }
   }
 });
