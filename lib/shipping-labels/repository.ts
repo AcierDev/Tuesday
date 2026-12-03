@@ -183,14 +183,16 @@ export async function saveNeedsReviewShippingLabel(
   return record;
 }
 
-export async function updateShippingLabelByTrackerId(
+export async function updateShippingLabelsByTrackerId(
   db: Db,
   trackerId: string,
   tracker: Tracker,
   updatedAt: number
-): Promise<ShippingLabelRecord | null> {
-  return shippingLabelCollection(db).findOneAndUpdate(
-    { trackerId },
+): Promise<string[]> {
+  const collection = shippingLabelCollection(db);
+  const filter = { trackerId };
+  const result = await collection.updateMany(
+    filter,
     {
       $set: {
         processingStatus: "ready",
@@ -200,9 +202,9 @@ export async function updateShippingLabelByTrackerId(
         updatedAt,
       },
       $unset: { processingError: "" },
-    },
-    { returnDocument: "after" }
+    }
   );
+  return result.matchedCount > 0 ? collection.distinct("orderId", filter) : [];
 }
 
 export async function deleteShippingLabelRecord(

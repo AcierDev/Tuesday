@@ -7,7 +7,7 @@ import {
 } from "@/typings/types";
 import { evaluateFutureLabelCompletion } from "@/lib/shipping-labels/order-completion";
 import { createFutureLabelCompletionDeps } from "@/lib/shipping-labels/order-completion-server";
-import { updateShippingLabelByTrackerId } from "@/lib/shipping-labels/repository";
+import { updateShippingLabelsByTrackerId } from "@/lib/shipping-labels/repository";
 import { applyFutureLabelTrackerUpdate } from "@/lib/shipping-labels/webhook";
 import { processTrackerCompletion } from "@/lib/shipping-labels/webhook-completion";
 import {
@@ -82,27 +82,26 @@ export async function POST(request: Request) {
       // );
 
       // Update tracking info in database
-      await collection.updateOne(
+      await collection.updateMany(
         { "trackers.id": tracker.id },
         {
           $set: {
-            "trackers.$": tracker,
+            "trackers.$[matched]": tracker,
           },
-        }
+        },
+        { arrayFilters: [{ "matched.id": tracker.id }] }
       );
 
-      const trackingDoc = await collection.findOne({
-        "trackers.id": tracker.id,
-      });
+      const compatibilityOrderIds = await collection.distinct("orderId", { "trackers.id": tracker.id });
       const completionDeps = createFutureLabelCompletionDeps(db);
-      const autoCompletedItemId = await processTrackerCompletion(
+      const autoCompletedItemIds = await processTrackerCompletion(
         tracker,
-        trackingDoc?.orderId ?? null,
+        compatibilityOrderIds,
         {
           applyFutureLabelUpdate: (updatedTracker) =>
             applyFutureLabelTrackerUpdate(updatedTracker, {
               updateByTrackerId: (trackerId, nextTracker, updatedAt) =>
-                updateShippingLabelByTrackerId(
+                updateShippingLabelsByTrackerId(
                   db,
                   trackerId,
                   nextTracker,
@@ -130,7 +129,7 @@ export async function POST(request: Request) {
 
       // Browsers receive this change through the trackers change stream.
       return NextResponse.json(
-        { status: "success", autoCompletedItemId },
+        { status: "success", autoCompletedItemId: autoCompletedItemIds[0] ?? null },
         { status: 200 }
       );
     }

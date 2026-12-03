@@ -293,14 +293,14 @@ test("a new unknown tracker stays at the door until a shipment enters transit", 
 
   const webhookDeps: FutureLabelTrackerUpdateDeps = {
     updateByTrackerId: async (trackerId, nextTracker, updatedAt) => {
-      if (trackerId !== record.trackerId) return null;
+      if (trackerId !== record.trackerId) return [];
       record = {
         ...record,
         tracker: nextTracker,
         trackingNumber: nextTracker.tracking_code,
         updatedAt,
       };
-      return record;
+      return [record.orderId];
     },
     evaluateOrderCompletion: async () => evaluateCompletion(),
     now: () => LIFECYCLE_TIMESTAMP,

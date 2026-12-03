@@ -5,7 +5,7 @@ import { SHIPPED_TRACKER_STATUSES } from "./status";
 export type TrackerCompletionDeps = {
   applyFutureLabelUpdate: (
     tracker: Tracker
-  ) => Promise<FutureLabelTrackerUpdateResult>;
+  ) => Promise<FutureLabelTrackerUpdateResult[]>;
   evaluateFutureLabelCompletion: (
     orderId: string
   ) => Promise<boolean | null>;
@@ -14,21 +14,25 @@ export type TrackerCompletionDeps = {
 
 export async function processTrackerCompletion(
   tracker: Tracker,
-  compatibilityOrderId: string | null,
+  compatibilityOrderIds: string[],
   deps: TrackerCompletionDeps
-): Promise<string | null> {
-  const futureUpdate = await deps.applyFutureLabelUpdate(tracker);
-  const orderId = futureUpdate.orderId ?? compatibilityOrderId;
-  if (!orderId) return null;
-
-  const futureCompletion = futureUpdate.orderId
-    ? futureUpdate.completion
-    : await deps.evaluateFutureLabelCompletion(orderId);
-
-  if (futureCompletion !== null) {
-    return futureCompletion ? orderId : null;
+): Promise<string[]> {
+  const futureUpdates = await deps.applyFutureLabelUpdate(tracker);
+  const completionByOrder = new Map(futureUpdates.map(({ orderId, completion }) => [orderId, completion]));
+  for (const orderId of new Set(compatibilityOrderIds)) {
+    if (!completionByOrder.has(orderId)) {
+      completionByOrder.set(orderId, await deps.evaluateFutureLabelCompletion(orderId));
+    }
   }
 
-  if (!SHIPPED_TRACKER_STATUSES.has(tracker.status)) return null;
-  return (await deps.completeLegacyOrder(orderId)) ? orderId : null;
+  const completedOrderIds: string[] = [];
+  for (const [orderId, completion] of completionByOrder) {
+    if (completion === true || (
+      completion === null && SHIPPED_TRACKER_STATUSES.has(tracker.status) &&
+      await deps.completeLegacyOrder(orderId)
+    )) {
+      completedOrderIds.push(orderId);
+    }
+  }
+  return completedOrderIds;
 }

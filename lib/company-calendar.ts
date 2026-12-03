@@ -39,15 +39,51 @@ export type CalendarEntry =
   | { type: "closed"; date: string; closure: CalendarClosure; day: ClosureDay }
   | { type: "limited"; date: string; limited: LimitedWorkDay; closure?: undefined };
 
+export type CalendarClosureSpan = {
+  closure: CalendarClosure;
+  start: number;
+  end: number;
+  startsToday: boolean;
+  endsToday: boolean;
+};
+
 const localDayFormat = new Intl.DateTimeFormat("en-CA", {
   timeZone: companyCalendar.timeZone,
   year: "numeric", month: "2-digit", day: "2-digit",
+});
+const localClockFormat = new Intl.DateTimeFormat("en-US", {
+  timeZone: companyCalendar.timeZone, hourCycle: "h23",
+  hour: "2-digit", minute: "2-digit", second: "2-digit",
 });
 
 export function hendersonDay(value: string | number | Date = new Date()): string {
   const parts = localDayFormat.formatToParts(new Date(value));
   const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value;
   return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+export function hendersonClockPercent(value: string | number | Date): number {
+  const parts = localClockFormat.formatToParts(new Date(value));
+  const get = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((part) => part.type === type)?.value);
+  return (get("hour") * 60 + get("minute") + get("second") / 60) / 1440 * 100;
+}
+
+export function getCalendarClosureSpans(): Map<string, CalendarClosureSpan[]> {
+  const spansByDay = new Map<string, CalendarClosureSpan[]>();
+  for (const closure of companyCalendar.closures) {
+    const firstDay = hendersonDay(closure.startsAt);
+    const lastDay = hendersonDay(closure.endsAt);
+    const start = hendersonClockPercent(closure.startsAt);
+    const end = hendersonClockPercent(closure.endsAt);
+    for (const date of new Set([firstDay, ...closure.days.map((day) => day.date), lastDay])) {
+      const startsToday = date === firstDay;
+      const endsToday = date === lastDay;
+      const spans = spansByDay.get(date) ?? [];
+      spans.push({ closure, start: startsToday ? start : 0, end: endsToday ? end : 100, startsToday, endsToday });
+      spansByDay.set(date, spans);
+    }
+  }
+  return spansByDay;
 }
 
 export function calendarDays(month: string): (string | null)[] {

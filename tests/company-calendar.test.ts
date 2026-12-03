@@ -4,7 +4,9 @@ import {
   calendarDays,
   companyCalendar,
   findHolidayClosures,
+  getCalendarClosureSpans,
   getCalendarEntries,
+  hendersonClockPercent,
   hendersonDay,
   holidayClosuresIcs,
   nextHolidayClosure,
@@ -46,6 +48,45 @@ test("weekly Shabbat is optional, with no limited-work label during a full closu
   assert.equal(pesachShabbat?.[0]?.type, "closed");
   assert.ok(pesachShabbat?.every((entry) => entry.type !== "limited"));
   assert.equal(getCalendarEntries(false).get("2028-04-15")?.[0]?.closure?.name, "Shabbat · Chol HaMoed");
+});
+
+test("the day timeline positions local clock times proportionally, including seconds", () => {
+  assert.equal(hendersonClockPercent("2026-12-04T02:00:00Z"), 75);
+  assert.equal(hendersonClockPercent("2026-07-04T01:00:00Z"), 75);
+  assert.equal(hendersonClockPercent("2026-12-04T08:00:00Z"), 0);
+  assert.ok(hendersonClockPercent("2026-12-04T02:00:01Z") > 75);
+});
+
+test("weekly Shabbat spans Friday sundown and Saturday nightfall with optional labels hidden", () => {
+  const spans = getCalendarClosureSpans();
+  const friday = spans.get("2026-12-04")?.[0];
+  const saturday = spans.get("2026-12-05")?.[0];
+  assert.equal(getCalendarEntries(false).has("2026-12-05"), false);
+  assert.equal(friday?.closure.kind, "shabbat");
+  assert.ok(friday);
+  assert.ok(saturday);
+  assert.deepEqual([friday.start, friday.end, friday.startsToday, friday.endsToday],
+    [(16 * 60 + 25) / 1440 * 100, 100, true, false]);
+  assert.deepEqual([saturday.start, saturday.end, saturday.startsToday, saturday.endsToday],
+    [0, (17 * 60 + 7) / 1440 * 100, false, true]);
+  const saturdayDate = new Date("2026-01-03T12:00:00Z");
+  while (hendersonDay(saturdayDate) <= companyCalendar.end) {
+    const date = hendersonDay(saturdayDate);
+    assert.ok(spans.get(date)?.some((span) => span.closure.days.some((day) => day.date === date && day.shabbat)), date);
+    saturdayDate.setUTCDate(saturdayDate.getUTCDate() + 7);
+  }
+});
+
+test("continuous closures shade entire intervening days while weekday Chol HaMoed stays open", () => {
+  const spans = getCalendarClosureSpans();
+  for (const date of ["2027-04-22", "2027-04-23"]) {
+    const span = spans.get(date)?.[0];
+    assert.ok(span);
+    assert.deepEqual([span.start, span.end, span.startsToday, span.endsToday], [0, 100, false, false]);
+  }
+  assert.ok(spans.get("2027-04-24")?.[0]?.endsToday);
+  assert.equal(spans.has("2026-04-06"), false);
+  assert.ok(spans.has("2028-04-15"));
 });
 
 test("month grids and local date are independent of the browser time zone", () => {
