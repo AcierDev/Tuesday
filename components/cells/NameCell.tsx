@@ -190,7 +190,10 @@ export const NameCell: React.FC<NameCellProps> = ({
   // The cell is shifted 13px left into the shipping column; on phones it also
   // widens by the same 13px (plus tighter gaps) so the name gets that room.
   return (
-    <div className="flex items-center w-[calc(100%+13px)] sm:w-full h-full relative group -translate-x-[13px]">
+    <div className={cn(
+      "flex items-center w-[calc(100%+13px)] sm:w-full h-full relative group -translate-x-[13px]",
+      touchUpKit && !isEditing && "max-sm:flex-col max-sm:items-start max-sm:justify-center max-sm:pb-1"
+    )}>
       <div className="flex min-w-0 items-center gap-1 sm:gap-2 w-full">
         <div className="flex w-[1.875rem] shrink-0 items-center justify-center sm:w-[2.475rem]">
           {dueBadge}
@@ -232,7 +235,7 @@ export const NameCell: React.FC<NameCellProps> = ({
             <OrderNameDisplay rawName={inputValue} compact extraBadge={
               touchUpKit || stateCode || scheduleBadge || isOrderWip(item) || needsEtsyImportReview(item)
                 ? <>
-                    {touchUpKit && <OrderTouchUpKitBadge notes={item.notes} compact />}
+                    {touchUpKit && <span className="hidden sm:inline-flex"><OrderTouchUpKitBadge notes={item.notes} /></span>}
                     <OrderDestinationState code={stateCode} />
                     {scheduleBadge}
                     <OrderWipBadge item={item} />
@@ -253,6 +256,9 @@ export const NameCell: React.FC<NameCellProps> = ({
           </Tooltip>
         )}
       </div>
+      {touchUpKit && !isEditing && (
+        <div className="pl-1 sm:hidden"><OrderTouchUpKitBadge notes={item.notes} compact /></div>
+      )}
     </div>
   );
 };
