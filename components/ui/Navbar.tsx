@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import {
   Calculator,
   CalendarDays,
+  MessagesSquare,
   Printer,
   PencilRuler,
   Menu,
@@ -55,6 +56,7 @@ type NavItem = NavLinkItem | DividerItem;
 // slider on the Orders + Planner headers — no longer surfaced in the navbar.
 const mainNavItems: NavItem[] = [
   { href: "/calendar", icon: CalendarDays, label: "Company Calendar" },
+  { href: "/messages", icon: MessagesSquare, label: "Messages" },
 ];
 
 const bottomNavItems: NavLinkItem[] = [
