@@ -2,9 +2,11 @@ const { MongoClient } = require("mongodb");
 const fs = require("fs").promises;
 const path = require("path");
 
-// MongoDB connection URI - replace with your actual connection string
-const uri =
-  "mongodb+srv://temp:gxFfQcLFBQY8nJmf@sharedcluster.ftf6xg6.mongodb.net/?retryWrites=true&w=majority&appName=SharedCluster";
+// These scripts modify development data. Require an explicit import target.
+const uri = process.env.TUESDAY_LEGACY_IMPORT_URI;
+if (!uri) {
+  throw new Error("Set TUESDAY_LEGACY_IMPORT_URI to the development database.");
+}
 const dbName = "react-web-app";
 const collectionName = "development";
 
