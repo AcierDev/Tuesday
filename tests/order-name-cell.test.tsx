@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { createRequire, Module } from "node:module";
 import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import * as Tooltip from "@radix-ui/react-tooltip";
 import TestRenderer, { act, type ReactTestRenderer } from "react-test-renderer";
 import { create } from "zustand";
 import { PopoverContent } from "../components/ui/popover";
@@ -16,6 +18,7 @@ let touch = false;
 let NameCell: typeof import("../components/cells/NameCell").NameCell;
 let OrderCard: typeof import("../components/orders/mobile/OrderCard").OrderCard;
 const originalWindow = (globalThis as { window?: unknown }).window;
+const originalDocument = (globalThis as { document?: unknown }).document;
 
 before(async () => {
   function replaceModule(path: string, exports: unknown) {
@@ -39,20 +42,25 @@ before(async () => {
   (globalThis as { React?: typeof React }).React = React;
   ({ OrderCard } = await import("../components/orders/mobile/OrderCard"));
   (globalThis as { window?: unknown }).window = {
+    setTimeout, clearTimeout,
     matchMedia: () => ({ matches: touch, addEventListener() {}, removeEventListener() {} }),
   };
+  (globalThis as { document?: unknown }).document = new EventTarget();
   ({ NameCell } = await import("../components/cells/NameCell"));
 });
 
 after(() => {
   (globalThis as { window?: unknown }).window = originalWindow;
+  (globalThis as { document?: unknown }).document = originalDocument;
 });
 
 async function render(item = ORDER) {
   let renderer: ReactTestRenderer;
   await act(async () => {
     renderer = TestRenderer.create(
-      <NameCell item={item} columnValue={{ text: item.customerName!, columnName: "Customer Name" }} />
+      <Tooltip.Provider>
+        <NameCell item={item} columnValue={{ text: item.customerName!, columnName: "Customer Name" }} />
+      </Tooltip.Provider>
     );
   });
   return renderer!;
@@ -86,6 +94,45 @@ test("tapping a name on a touch screen doesn't open the keyboard", async () => {
   assert.equal(nameTarget(renderer)?.props.onClick, undefined);
   assert.equal(renderer.root.findAllByType("input").length, 0);
   act(() => renderer.unmount());
+});
+
+test("preview shows the complete description and multiline notes without triggering row actions", async () => {
+  const order = {
+    ...ORDER, design: "Coastal Dream", size: "14 x 7",
+    customerName: "Jane Doe " + "long description ".repeat(12) + "(vertical)",
+    notes: "Use the darker blue\nWrap separately",
+  };
+  for (const isTouch of [false, true]) {
+    touch = isTouch;
+    const renderer = await render(order);
+    try {
+      const trigger = renderer.root.find((node) =>
+        node.type === (touch ? "button" : "span") && node.props.className?.includes("line-clamp-2")
+      );
+      assert.equal(trigger.props.title, undefined);
+      assert.equal(trigger.props["data-state"], "closed");
+      let stopped = 0;
+      await act(async () => touch
+        ? trigger.props.onClick({ stopPropagation: () => stopped++ })
+        : trigger.props.onFocus({}));
+      assert.equal(stopped, touch ? 1 : 0);
+      assert.match(trigger.props["data-state"], /open/);
+      assert.equal(renderer.root.findAllByType("input").length, 0);
+      const props = touch
+        ? renderer.root.findByProps({ "aria-label": "Full order text" }).props
+        : renderer.root.findByType(Tooltip.Portal).props.children.props;
+      const html = renderToStaticMarkup(props.children);
+      assert.ok(html.includes(order.customerName));
+      assert.ok(html.includes(order.notes));
+      assert.ok(html.includes("Coastal Dream · 14 x 7"));
+      for (const action of ["onClick", "onMouseDown", "onPointerDown", "onTouchStart"]) {
+        props[action]({ stopPropagation: () => stopped++ });
+      }
+      assert.equal(stopped, touch ? 5 : 4);
+    } finally {
+      act(() => renderer.unmount());
+    }
+  }
 });
 
 

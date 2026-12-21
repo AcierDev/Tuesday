@@ -10,6 +10,8 @@ import { cn, splitFirstTwoWords } from "@/utils/functions";
 import { parseMinecraftColors } from "@/utils/parseMinecraftColors";
 import type { ReactNode } from "react";
 import { ORDER_ROW_LAYOUT } from "@/config/order-attention-layout";
+import type { Item } from "@/typings/types";
+import { OrderTextPreview } from "./OrderTextPreview";
 
 const RUSHED_TOKEN = /\(rushed\)/i;
 const SEMI_RUSHED_TOKEN = /\(semi-rushed\)/i;
@@ -276,8 +278,9 @@ export function CenterFadeTag({ iconOnlyOnPhone }: TokenTagProps = {}) {
 // token-derived badges inline. Both the orders board (NameCell) and the
 // planner (OrderCard) call this, so any badge added here automatically
 // appears on every surface.
-export function OrderNameDisplay({ rawName, compact = false, extraBadge, isVertical: savedIsVertical }: {
+export function OrderNameDisplay({ rawName, order, compact = false, extraBadge, isVertical: savedIsVertical }: {
   rawName: string;
+  order: Item;
   compact?: boolean;
   extraBadge?: ReactNode;
   isVertical?: boolean;
@@ -297,12 +300,12 @@ export function OrderNameDisplay({ rawName, compact = false, extraBadge, isVerti
   const name = isPrintMarker ? (
     <PrintMarkerTag />
   ) : (
-    <span className={compact ? cn(ORDER_ROW_LAYOUT.namePreview, PHONE_NAME_PREVIEW) : undefined} title={compact ? rawName : undefined}>
+    <OrderTextPreview text={rawName} order={order} className={compact ? cn(ORDER_ROW_LAYOUT.namePreview, PHONE_NAME_PREVIEW) : undefined}>
       {parseMinecraftColors(firstTwoWords)}
       <span className="opacity-55 text-[0.92em]">
         {parseMinecraftColors(restOfName)}
       </span>
-    </span>
+    </OrderTextPreview>
   );
   const badges = (
     <>

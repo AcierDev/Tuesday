@@ -159,7 +159,7 @@ export function OrderCard({
         <div className="flex-1 min-w-0 space-y-[3px] md:space-y-1.5">
           <div className="text-sm font-semibold text-gray-900 dark:text-gray-100 leading-snug line-clamp-2 break-words">
             <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-              <OrderNameDisplay rawName={customerName} />
+              <OrderNameDisplay rawName={customerName} order={meta.item} />
             </span>
           </div>
           <div className="flex flex-wrap items-start gap-[3px] gap-y-1 md:gap-1.5 min-w-0">

@@ -232,7 +232,7 @@ export const NameCell: React.FC<NameCellProps> = ({
             )}
             onClick={isTouch ? undefined : handleFocus}
           >
-            <OrderNameDisplay rawName={inputValue} compact extraBadge={
+            <OrderNameDisplay rawName={inputValue} order={item} compact extraBadge={
               touchUpKit || stateCode || scheduleBadge || isOrderWip(item) || needsEtsyImportReview(item)
                 ? <>
                     {touchUpKit && <span className="hidden sm:inline-flex"><OrderTouchUpKitBadge notes={item.notes} /></span>}
