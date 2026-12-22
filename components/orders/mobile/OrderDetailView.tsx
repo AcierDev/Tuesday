@@ -1,4 +1,3 @@
-import { useAcknowledgeEtsyImport } from "@/components/orders/useAcknowledgeEtsyImport";
 import React from "react";
 import {
   X,
@@ -7,6 +6,8 @@ import {
   Ship,
   ArrowUpRightSquare,
   MessageSquare,
+  Check,
+  RotateCcw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +28,7 @@ import { ShippingStatusDisplay } from "./ShippingStatusDisplay";
 import { useOrderStore } from "@/stores/useOrderStore";
 import { cn } from "@/utils/functions";
 import { getStatusColor } from "../ItemGroup";
+import { useEtsyImportReview } from "../useEtsyImportReview";
 
 import { parseMinecraftColors } from "@/utils/parseMinecraftColors";
 
@@ -47,9 +49,10 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
   onShip,
 }) => {
   const item = useOrderStore((state) =>
-    state.items.find((o) => o.id === orderId)
+    state.items.find((o) => o.id === orderId) ?? state.doneItems.find((o) => o.id === orderId)
   );
-  useAcknowledgeEtsyImport(item);
+  const review = useEtsyImportReview(item);
+  const ReviewIcon = review.action === "reopen" ? RotateCcw : Check;
   if (!item) return null;
   const processedItem = processItem(item);
 
@@ -307,6 +310,13 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
           </Button>
         </div>
         <div className="grid grid-cols-1 gap-2">
+          {review.action && (
+            <Button variant="outline" disabled={review.saving} onClick={() => void review.save()} className="dark:bg-gray-700">
+              <ReviewIcon className="mr-2 h-4 w-4" />
+              {review.label}
+            </Button>
+          )}
+          {review.error && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{review.error}</p>}
           <Button
             variant="outline"
             onClick={() => onShip(item.id)}

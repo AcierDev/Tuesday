@@ -121,6 +121,50 @@ test("PATCH persists partial shipping fields without losing saved metadata and r
   assert.deepEqual(reloadedItem.etsyOrder, body.etsyOrder);
 });
 
+test("an old Edit auto-acknowledgement is a no-op, including on completed imports", async () => {
+  reset();
+  saved.etsyImportReview = true;
+  saved.status = ItemStatus.Done;
+  const before = structuredClone(saved);
+  const response = await PATCH(request("PATCH", {
+    id: ORDER_ID, updates: { etsyImportReview: false }, expected: { etsyImportReview: true },
+  }));
+  assert.equal(response.status, RESPONSE_OK);
+  const body = await response.json();
+  assert.equal(body.item.etsyImportReview, true);
+  assert.equal(body.modifiedCount, 0);
+  assert.deepEqual(saved, before);
+  assert.equal(writes, NO_WRITES);
+});
+
+test("ordinary updates keep Etsy review pending and ignore the old client flag and expectation", async () => {
+  reset();
+  saved.etsyImportReview = true;
+  const ordinary = await PATCH(request("PATCH", { id: ORDER_ID, updates: { notes: "Edited notes" } }));
+  assert.equal(ordinary.status, RESPONSE_OK);
+  assert.equal((await ordinary.json()).item.etsyImportReview, true);
+
+  const oldClient = await PATCH(request("PATCH", {
+    id: ORDER_ID,
+    updates: { notes: "Updated again", etsyImportReview: false, "etsyImportReview.stale": false },
+    expected: { notes: "Edited notes", etsyImportReview: false },
+  }));
+  assert.equal(oldClient.status, RESPONSE_OK);
+  assert.equal((await oldClient.json()).item.etsyImportReview, true);
+  assert.equal(saved.notes, "Updated again");
+  assert.equal(saved.etsyImportReview, true);
+  assert.equal(Object.hasOwn(saved, "etsyImportReview.stale"), false);
+
+  saved.etsyImportReview = false;
+  const staleAfterReview = await PATCH(request("PATCH", {
+    id: ORDER_ID, updates: { notes: "Saved after review", etsyImportReview: true },
+    expected: { notes: "Updated again", etsyImportReview: true },
+  }));
+  assert.equal(staleAfterReview.status, RESPONSE_OK);
+  assert.equal(saved.etsyImportReview, false);
+  assert.equal(saved.notes, "Saved after review");
+});
+
 test("PATCH rejects invalid shipping metadata before writing", async () => {
   for (const updates of [
     { shippingDetails: null }, { shippingDetails: [] }, { shippingDetails: { name: 123 } },

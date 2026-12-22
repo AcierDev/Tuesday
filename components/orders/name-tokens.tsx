@@ -285,6 +285,8 @@ export function OrderNameDisplay({ rawName, order, compact = false, extraBadge, 
   extraBadge?: ReactNode;
   isVertical?: boolean;
 }) {
+  // A corrected Etsy import can have an older name without the matching token.
+  const importedVertical = typeof order.etsyImportReview === "boolean" ? order.tags?.isVertical : undefined;
   const {
     displayName,
     isRushed,
@@ -295,7 +297,7 @@ export function OrderNameDisplay({ rawName, order, compact = false, extraBadge, 
     isCenterFade,
     brandPrefix,
     isPrintMarker,
-  } = parseNameTokens(rawName, savedIsVertical);
+  } = parseNameTokens(rawName, savedIsVertical ?? importedVertical);
   const [firstTwoWords, restOfName] = splitFirstTwoWords(displayName);
   const name = isPrintMarker ? (
     <PrintMarkerTag />

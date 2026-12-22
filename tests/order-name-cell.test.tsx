@@ -136,6 +136,24 @@ test("preview shows the complete description and multiline notes without trigger
 });
 
 
+test("corrected Etsy imports show the saved orientation before and after review", async () => {
+  for (const etsyImportReview of [true, false]) {
+    for (const isVertical of [true, false]) {
+      const renderer = await render({
+        ...ORDER, customerName: isVertical ? "Jane Doe" : "Jane Doe (vertical)",
+        tags: { isVertical }, etsyImportReview,
+      });
+      try {
+        const row = JSON.stringify(renderer.toJSON());
+        assert.equal(row.includes('"Vertical"'), isVertical);
+        assert.equal(row.includes("Etsy import - check messages"), etsyImportReview);
+      } finally {
+        act(() => renderer.unmount());
+      }
+    }
+  }
+});
+
 test("shows the destination state abbreviation as a tag alongside the name badges", async () => {
   const renderer = await render({
     ...ORDER,

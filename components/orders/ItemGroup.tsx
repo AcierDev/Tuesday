@@ -660,6 +660,7 @@ export const ItemGroupSection = memo(function ItemGroupSection({
               />
             </DropdownMenuTrigger>
               <ItemActions
+                key={contextMenu.item.id}
                 item={contextMenu.item}
                 showTrigger={false}
                 onDelete={handleDelete}
@@ -667,6 +668,7 @@ export const ItemGroupSection = memo(function ItemGroupSection({
                 onGetLabel={onGetLabel}
                 onShip={onShip}
                 onWipChanged={closeContextMenu}
+                onReviewChanged={closeContextMenu}
               />
           </DropdownMenu>
         </Portal>

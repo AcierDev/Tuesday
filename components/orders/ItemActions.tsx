@@ -4,6 +4,8 @@ import {
   Clipboard,
   MoreVertical,
   Hammer,
+  Check,
+  RotateCcw,
 } from "lucide-react";
 import React, { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -21,6 +23,7 @@ import { cn } from "@/utils/functions";
 import { TOUCH_HIT_AREA } from "@/components/ui/touch-target";
 import { useOrderStore } from "@/stores/useOrderStore";
 import { canMarkOrderWip, isOrderWip, orderWipToggle } from "@/lib/order-wip";
+import { useEtsyImportReview } from "./useEtsyImportReview";
 
 import {
   type Item,
@@ -36,6 +39,7 @@ interface ItemActionsProps {
   onGetLabel: (item: Item) => void;
   showTrigger?: boolean;
   onWipChanged?: () => void;
+  onReviewChanged?: () => void;
 }
 
 export const ItemActions = ({
@@ -46,6 +50,7 @@ export const ItemActions = ({
   onGetLabel,
   showTrigger = true,
   onWipChanged,
+  onReviewChanged,
 }: ItemActionsProps) => {
   const router = useRouter();
   const updateItem = useOrderStore((state) => state.updateItem);
@@ -53,6 +58,16 @@ export const ItemActions = ({
   const [wipSaving, setWipSaving] = useState(false);
   const [wipError, setWipError] = useState<string | null>(null);
   const wipSavingRef = useRef(false);
+  const review = useEtsyImportReview(item);
+  const ReviewIcon = review.action === "reopen" ? RotateCcw : Check;
+
+  const handleReviewSelection = async (event: Event) => {
+    event.preventDefault();
+    if (await review.save()) {
+      setMenuOpen(false);
+      onReviewChanged?.();
+    }
+  };
 
   const handleWipSelection = async (event: Event) => {
     // Keep the menu visible until persistence succeeds, including a retry if it fails.
@@ -111,6 +126,21 @@ export const ItemActions = ({
       {wipError && (
         <p role="alert" className="px-2 py-1 text-xs text-red-600 dark:text-red-300">
           {wipError}
+        </p>
+      )}
+      {review.action && (
+        <DropdownMenuItem
+          className="cursor-pointer rounded-lg px-2 py-1.5 text-sm text-slate-700 dark:text-slate-200 focus:bg-white/40 dark:focus:bg-white/10 focus:text-slate-900 dark:focus:text-white"
+          disabled={review.saving}
+          onSelect={handleReviewSelection}
+        >
+          <ReviewIcon className="mr-2 h-4 w-4" />
+          {review.label}
+        </DropdownMenuItem>
+      )}
+      {review.error && (
+        <p role="alert" className="px-2 py-1 text-xs text-red-600 dark:text-red-300">
+          {review.error}
         </p>
       )}
       <DropdownMenuItem

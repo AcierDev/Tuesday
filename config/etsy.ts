@@ -54,7 +54,8 @@ export const ETSY_ORDER_IMPORT = {
   maxManualReceiptsListed: 20,
   sizeVariationName: /^size$/i,
   orientationVariationName: /^orientation$/i,
-  verticalValue: /^vertical$/i,
+  verticalValue: /^(?:vertical|portrait)$/i,
+  horizontalValue: /^(?:horizontal|landscape)$/i,
   inchesPerFoot: 12,
   designNameMap: {
     "Sapphire Horizon": "Sapphire",

@@ -62,7 +62,6 @@ import {
   type ShippingUpdateMode,
 } from "@/lib/order-shipping-patch";
 import { createOrderItem } from "@/lib/server/create-order";
-import { clearsEtsyImportReview } from "@/lib/etsy/import-review";
 
 const BAD_REQUEST_STATUS = 400;
 const CONFLICT_STATUS = 409;
@@ -285,6 +284,14 @@ export async function GET(request: Request) {
   }
 }
 
+function stripClientItemPatchFields<T extends object>(item: T): T {
+  const fields = stripDerivedItemFields(item) as Record<string, unknown>;
+  for (const key of Object.keys(fields)) {
+    if (key === "etsyImportReview" || key.startsWith("etsyImportReview.")) delete fields[key];
+  }
+  return fields as T;
+}
+
 export async function PATCH(request: Request) {
   try {
     const body: unknown = await request.json();
@@ -300,9 +307,9 @@ export async function PATCH(request: Request) {
     const id = body.id;
     const requireEtsyLinkMatch = body.requireEtsyLinkMatch === true;
     const shippingUpdateMode = body.shippingUpdateMode as ShippingUpdateMode | undefined;
-    // Derived values (search text, planner membership) are never stored, and
-    // the id itself is immutable.
-    const { _id, id: _ignoredId, ...updatesWithoutId } = stripDerivedItemFields(
+    // Derived values are never stored, the id is immutable, and the Etsy
+    // review flag can only be changed by its dedicated endpoint.
+    const { _id, id: _ignoredId, ...updatesWithoutId } = stripClientItemPatchFields(
       normalizeOrderShippingInput(body.updates) as Partial<Item>
     ) as Partial<Item> & { _id?: unknown };
     if (requireEtsyLinkMatch && (shippingUpdateMode !== "fillMissing" ||
@@ -319,7 +326,7 @@ export async function PATCH(request: Request) {
     // Optional: the values the client last saw for each updated field. A
     // mismatch means someone else changed that field first.
     const expected = isPlainObject(body.expected)
-      ? stripDerivedItemFields(body.expected as Partial<Item>)
+      ? stripClientItemPatchFields(body.expected as Partial<Item>)
       : undefined;
 
     // Stamp deletedAt when soft-deleting so the /deleted view can bucket by
@@ -348,7 +355,9 @@ export async function PATCH(request: Request) {
         const conflicts = expected
           ? findItemPatchConflicts(currentItem, expected)
           : [];
-        if (conflicts.length > 0) {
+        // Older clients acknowledge imports on opening Edit. Once that field
+        // is stripped, an empty patch must not normalize or write other values.
+        if (conflicts.length > 0 || Object.keys(updatesWithoutId).length === 0) {
           return { currentItem, savedItem: currentItem, conflicts };
         }
 
@@ -357,9 +366,6 @@ export async function PATCH(request: Request) {
           mergeOrderShippingPatch(currentItem, updatesWithoutId, shippingUpdateMode, requireEtsyLinkMatch),
           Date.now()
         );
-        if (clearsEtsyImportReview(currentItem, updatesWithHistory)) {
-          updatesWithHistory.etsyImportReview = false;
-        }
         const fieldsToClear = [
           ...itemPatchFieldsToClear(currentItem, updatesWithHistory),
           ...LEGACY_STORED_DERIVED_FIELDS.filter((field) => field in currentItem),
@@ -425,7 +431,7 @@ export async function PATCH(request: Request) {
     // `item` is the saved document so the caller can show exactly what is stored.
     const result = {
       matchedCount: 1,
-      modifiedCount: 1,
+      modifiedCount: savedItem === currentItem ? 0 : 1,
       item: withEffectiveDueDate(savedItem),
       ...(Object.hasOwn(updatesWithoutId, "shippingDetails") ? { shippingDetails: savedItem.shippingDetails } : {}),
       ...(Object.hasOwn(updatesWithoutId, "etsyOrder") ? { etsyOrder: savedItem.etsyOrder } : {}),

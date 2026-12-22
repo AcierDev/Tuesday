@@ -15,7 +15,7 @@ import {
   type EtsyReceipt,
 } from "../lib/etsy/receipt-mapping";
 import { hasPendingFollowUps } from "../lib/shipping-labels/purchase-records";
-import { clearsEtsyImportReview } from "../lib/etsy/import-review";
+import { needsEtsyImportReview } from "../lib/etsy/import-review";
 
 test("PKCE challenge matches the RFC 7636 example", () => {
   assert.equal(pkceChallenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
@@ -120,6 +120,67 @@ test("a receipt becomes one linked, flagged order per physical unit (SOP name to
   assert.equal(first?.createdAt, 42);
 });
 
+function artworkWithOrientation(...values: string[]) {
+  return {
+    transaction_id: 504, title: "Coastal Dream | Geometric Wood Wall Art",
+    variations: [
+      { formatted_name: "Size", formatted_value: "18&quot; x 3 feet" },
+      ...values.map(formatted_value => ({ formatted_name: "Orientation", formatted_value })),
+      { formatted_name: "Personalization", formatted_value: "Portrait of the family" },
+    ],
+  };
+}
+
+test("Etsy Portrait sets both Vertical and the customer tag, preserving the base size and unit links", () => {
+  const { orders, manualReason } = planReceiptImport({
+    ...receipt,
+    transactions: [
+      { ...artworkWithOrientation("Portrait"), quantity: 2 },
+      { ...artworkWithOrientation("Landscape"), transaction_id: 505 },
+    ],
+  }, 42, () => "test");
+  assert.equal(manualReason, null);
+  assert.deepEqual(orders.map(order => order.customerName), [
+    "Jane Doe (1/3) (vertical)", "Jane Doe (2/3) (vertical)", "Jane Doe (3/3)",
+  ]);
+  assert.deepEqual(orders.map(order => order.tags?.isVertical), [true, true, false]);
+  assert.deepEqual(orders.map(order => order.etsyOrder), [
+    { receiptId: "3001", transactionId: "504", quantityIndex: 1 },
+    { receiptId: "3001", transactionId: "504", quantityIndex: 2 },
+    { receiptId: "3001", transactionId: "505", quantityIndex: 1 },
+  ]);
+  for (const order of orders) {
+    assert.equal(order.size, "14 x 7");
+    assert.equal(order.design, "Coastal Dream");
+    assert.equal(order.etsyImportReview, true);
+    assert.equal(order.notes, "Etsy options: Personalization: Portrait of the family\nEtsy note: Please hang & love");
+  }
+});
+
+test("only an exact Orientation choice sets vertical, ignoring personalization and buyer notes", () => {
+  for (const [options, vertical] of [
+    [["  pOrTrAiT  "], true], [["Vertical"], true], [["Portrait", "Vertical"], true],
+    [["Landscape"], false], [["Horizontal"], false], [[], false],
+  ] as const) {
+    const { orders, manualReason } = planReceiptImport({
+      ...receipt, message_from_buyer: "Vertical portrait", transactions: [artworkWithOrientation(...options)],
+    }, 0, () => "test");
+    assert.equal(manualReason, null);
+    assert.equal(orders[0]?.tags?.isVertical, vertical);
+    assert.equal(orders[0]?.customerName, vertical ? "Jane Doe (vertical)" : "Jane Doe");
+  }
+});
+
+test("contradictory or unknown Orientation choices leave the receipt intact for manual intake", () => {
+  for (const options of [["Portrait", "Landscape"], ["Horizontal", "Vertical"], ["Not Portrait"], [""]]) {
+    const plan = planReceiptImport({
+      ...receipt, transactions: [...receipt.transactions!, artworkWithOrientation(...options)],
+    }, 0, () => "test");
+    assert.deepEqual(plan.orders, []);
+    assert.match(plan.manualReason ?? "", /orientation/i);
+  }
+});
+
 test("fees, samples, framed pieces, rush and unknown sizes are left for manual intake", () => {
   const artwork = receipt.transactions![1]!;
   const withOption = (formatted_name: string, formatted_value: string) =>
@@ -163,8 +224,8 @@ test("the Etsy import loop follows the production gating and its own opt-out", a
   assert.equal(shouldStartEtsySync({ ...production, NODE_ENV: "development" }), false);
 });
 
-test("editing an imported order's content clears its review badge; scheduling doesn't", () => {
-  assert.equal(clearsEtsyImportReview({ etsyImportReview: true }, { design: "Carbon" }), true);
-  assert.equal(clearsEtsyImportReview({ etsyImportReview: true }, { isScheduled: true, index: 3 }), false);
-  assert.equal(clearsEtsyImportReview({}, { design: "Carbon" }), false);
+test("only an explicit pending import flag requires an Etsy review", () => {
+  assert.equal(needsEtsyImportReview({ etsyImportReview: true }), true);
+  assert.equal(needsEtsyImportReview({ etsyImportReview: false }), false);
+  assert.equal(needsEtsyImportReview({}), false);
 });

@@ -8,6 +8,7 @@ import { invalidateStatsCaches } from "@/lib/stats-shared";
 import { laDayKey } from "@/lib/debt-metrics";
 import { updatePausedDueDate } from "@/lib/due-date-pause";
 import { normalizeOrderWipPatch } from "@/lib/order-wip";
+import type { EtsyReviewAction } from "@/lib/etsy/import-review";
 import {
   buildItemPatch,
   itemValuesEqual,
@@ -81,6 +82,7 @@ interface OrderState {
   /** Unshared fetch behind loadItems; call loadItems instead. */
   loadItemsOnce: () => Promise<void>;
   updateItem: (updatedItem: Item, changedField?: ColumnTitles) => Promise<Item>;
+  saveEtsyImportReview: (orderId: string, action: EtsyReviewAction) => Promise<void>;
   addNewItem: (newItem: Partial<Item>) => Promise<Item>;
   deleteItem: (itemId: string) => Promise<Item>;
   startWatchingChanges: () => void;
@@ -116,6 +118,18 @@ interface OrderState {
 }
 
 type ItemLists = Pick<OrderState, "items" | "doneItems" | "scheduledItems">;
+
+// An ordinary save can finish after this order was reviewed or reopened.
+// Preserve intervening changes in either direction, otherwise trust the server.
+function keepNewerEtsyReview(state: ItemLists, item: Item, beforeSave?: Item): Item {
+  if (typeof beforeSave?.etsyImportReview !== "boolean") return item;
+  const current = state.items.find(order => order.id === item.id)
+    ?? state.doneItems.find(order => order.id === item.id)
+    ?? state.scheduledItems.find(order => order.id === item.id);
+  const flag = current?.etsyImportReview;
+  return typeof flag === "boolean" && flag !== beforeSave.etsyImportReview
+    ? { ...item, etsyImportReview: flag } : item;
+}
 
 // Puts a saved order in the list for its status: Done orders move to the Done
 // list, Hidden orders leave the board, active orders update in place (or are
@@ -236,7 +250,7 @@ function hasDuplicateFirstValue(item: Item, items: Item[]): boolean {
 export const useOrderStore = create<OrderState>()(
   devtools((set, get) => {
     // Replaces one order with its stored version (after a rejected save).
-    const refreshItem = async (itemId: string, storedItem?: Item) => {
+    const refreshItem = async (itemId: string, storedItem?: Item, beforeSave?: Item) => {
       let latest = storedItem;
       if (!latest) {
         try {
@@ -248,7 +262,10 @@ export const useOrderStore = create<OrderState>()(
       }
       if (!latest) return;
       const processed = ItemUtil.processItem(latest);
-      set((state) => routeSavedItem(state, keepScheduleFlag(state, processed)));
+      set((state) => {
+        const reconciled = keepNewerEtsyReview(state, processed, beforeSave);
+        return routeSavedItem(state, keepScheduleFlag(state, reconciled));
+      });
     };
 
     return {
@@ -495,6 +512,9 @@ export const useOrderStore = create<OrderState>()(
 
         // Construct item to update with flat fields
         let itemToUpdate = { ...updatedItem };
+        // An Edit dialog may still have the review state it opened with.
+        // Neither the patch nor its fallback response should carry that copy.
+        delete itemToUpdate.etsyImportReview;
         const currentItem =
           items.find((item) => item.id === updatedItem.id) ??
           doneItems.find((item) => item.id === updatedItem.id) ??
@@ -583,7 +603,7 @@ export const useOrderStore = create<OrderState>()(
           if (response.status === ITEM_CONFLICT_STATUS) {
             // Someone else changed this field first: show their version.
             const conflict = await response.json().catch(() => null);
-            await refreshItem(updatedItem.id, conflict?.item);
+            await refreshItem(updatedItem.id, conflict?.item, currentItem);
             throw new Error(
               conflict?.error ?? "This order was changed by someone else. Try again."
             );
@@ -609,9 +629,10 @@ export const useOrderStore = create<OrderState>()(
               ? { ...saved.item, isScheduled: itemToUpdate.isScheduled }
               : itemToUpdate
           );
-          set((state) => routeSavedItem(state, processedUpdate));
+          const reconciled = keepNewerEtsyReview(get(), processedUpdate, currentItem);
+          set((state) => routeSavedItem(state, reconciled));
 
-          return processedUpdate;
+          return reconciled;
         } catch (err) {
           console.error("Failed to update item", err);
           throw err;
@@ -621,6 +642,32 @@ export const useOrderStore = create<OrderState>()(
           }
           if (pendingForItem.size === 0) pendingItemWrites.delete(updatedItem.id);
         }
+      },
+
+      saveEtsyImportReview: async (orderId, action) => {
+        const response = await fetch("/api/items/etsy-review", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderId, action }),
+        });
+        if (!response.ok) throw new Error("Could not save Etsy import review");
+        const result = await response.json();
+        const etsyImportReview = action === "reopen";
+        if (result?.orderId !== orderId || result.etsyImportReview !== etsyImportReview) {
+          throw new Error("Etsy import review was not confirmed");
+        }
+
+        // The server confirms only the flag. Keep every other field as it is now.
+        const applyReview = (orders: Item[]) => orders.map((item) =>
+          item.id === orderId && item.etsyImportReview !== etsyImportReview ? { ...item, etsyImportReview } : item
+        );
+        set((state) => ({
+          items: applyReview(state.items),
+          doneItems: applyReview(state.doneItems),
+          scheduledItems: applyReview(state.scheduledItems),
+          allItems: applyReview(state.allItems),
+          searchResults: applyReview(state.searchResults),
+        }));
       },
 
       addNewItem: async (newItem) => {

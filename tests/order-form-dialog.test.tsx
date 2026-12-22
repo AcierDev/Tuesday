@@ -110,6 +110,56 @@ test("edit uses the shared form, loads company and fields, and sends only edited
   act(() => renderer!.unmount());
 });
 
+test("opening, closing, and ordinarily editing a flagged Etsy order leave review pending", async () => {
+  const { EditItemDialog } = await import("../components/orders/EditItemDialog");
+  const { useOrderStore } = await import("../stores/useOrderStore");
+  const flagged = { ...ORDER, etsyImportReview: true };
+  const savedStore = useOrderStore.getState();
+  const savedFetch = globalThis.fetch;
+  const writes: { path: string; method: string | undefined; updates: Partial<Item> | undefined }[] = [];
+  let renderer: ReactTestRenderer | undefined;
+
+  function Harness() {
+    const [order, setOrder] = React.useState<Item | null>(null);
+    return <>
+      <button type="button" onClick={() => setOrder(flagged)}>Open flagged order</button>
+      <EditItemDialog editingItem={order} setEditingItem={setOrder}
+        handleSaveEdit={async (updatedItem) => { await useOrderStore.getState().updateItem(updatedItem); }} />
+    </>;
+  }
+
+  try {
+    useOrderStore.setState({ items: [flagged], doneItems: [], scheduledItems: [] });
+    globalThis.fetch = async (path, request) => {
+      const { updates } = JSON.parse(String(request?.body ?? "{}"));
+      writes.push({ path: String(path), method: request?.method, updates });
+      return Response.json({ item: { ...flagged, ...updates } });
+    };
+    await act(async () => { renderer = TestRenderer.create(<Harness />); });
+    const open = buttonWithText(renderer!, "Open flagged order");
+    assert.ok(open);
+    await act(async () => open.props.onClick());
+    assert.equal(renderer!.root.findByType("h1").children.join(""), "Edit Order");
+    const close = renderer!.root.findAllByType("button").find((button) => button.props["aria-label"] === "Close");
+    assert.ok(close);
+    await act(async () => close.props.onClick());
+    assert.equal(renderer!.root.findAllByType("h1").length, 0);
+    assert.deepEqual(writes, []);
+    assert.equal(useOrderStore.getState().items[0]?.etsyImportReview, true);
+
+    await act(async () => open.props.onClick());
+    const customer = renderer!.root.findByProps({ placeholder: "Customer name" });
+    await act(async () => customer.props.onChange({ target: { value: "Jane Updated" } }));
+    await act(async () => submitButton(renderer!).props.onClick());
+    assert.deepEqual(writes, [{ path: "/api/items", method: "PATCH", updates: { customerName: "[WF] Jane Updated" } }]);
+    assert.equal(useOrderStore.getState().items[0]?.etsyImportReview, true);
+  } finally {
+    act(() => renderer?.unmount());
+    globalThis.fetch = savedFetch;
+    useOrderStore.setState(savedStore);
+  }
+});
+
 test("create uses the same controls with empty initial values", async () => {
   let renderer: ReactTestRenderer;
   await act(async () => {

@@ -8,6 +8,7 @@ import { ItemStatus, type Item } from "../typings/types";
 const require = createRequire(import.meta.url);
 let ItemActions: typeof import("../components/orders/ItemActions").ItemActions;
 let saveOrder: (item: Item) => Promise<Item> = async (item) => item;
+let reviewOrder: (id: string, action: string) => Promise<void> = async () => {};
 const activeOrder: Item = {
   id: "active-order", customerName: "Example customer", createdAt: 1,
   status: ItemStatus.OnDeck, visible: true, deleted: false, index: 0,
@@ -23,8 +24,11 @@ before(async () => {
   }
   replaceModule("next/navigation", { useRouter: () => ({ push() {} }) });
   replaceModule("../stores/useOrderStore", {
-    useOrderStore: (selector: (state: unknown) => unknown) => selector({ updateItem: (item: Item) => saveOrder(item) }),
+    useOrderStore: (selector: (state: unknown) => unknown) => selector({
+      updateItem: (item: Item) => saveOrder(item), saveEtsyImportReview: reviewOrder,
+    }),
   });
+  replaceModule("../components/ui/app-toast", { showToast() {} });
   // Radix portals require a browser DOM. Replace only that presentation boundary;
   // keep the real menu handlers, state, eligibility rules, and persistence payload.
   const surface = (type: string) => ({ children, ...props }: React.PropsWithChildren<Record<string, unknown>>) =>
@@ -37,10 +41,10 @@ before(async () => {
   ({ ItemActions } = await import("../components/orders/ItemActions"));
 });
 
-function renderMenu(item = activeOrder, onWipChanged = () => {}) {
+function renderMenu(item = activeOrder, onWipChanged = () => {}, onReviewChanged = () => {}) {
   return TestRenderer.create(<ItemActions item={item} showTrigger={false}
     onEdit={() => {}} onDelete={() => {}} onShip={() => {}} onGetLabel={() => {}}
-    onWipChanged={onWipChanged} />);
+    onWipChanged={onWipChanged} onReviewChanged={onReviewChanged} />);
 }
 
 function wipAction(renderer: ReactTestRenderer) {
@@ -118,4 +122,71 @@ test("failed WIP saves stay open and show a retryable error", async () => {
   assert.equal(wipAction(renderer)?.props.disabled, false);
   assert.match(JSON.stringify(renderer.root.findByProps({ role: "alert" }).children), /try again/i);
   act(() => renderer.unmount());
+});
+
+function reviewAction(renderer: ReactTestRenderer) {
+  return renderer.root.findAllByType("menuitem").find((node) =>
+    node.children.some((child) => typeof child === "string" && /Etsy import reviewed|Marking reviewed|Reopen/.test(child)));
+}
+
+test("only a flagged order offers an explicit Etsy review action", async () => {
+  const unflagged = renderMenu();
+  assert.equal(reviewAction(unflagged), undefined);
+  act(() => unflagged.unmount());
+
+  const reviewedIds: string[] = [];
+  reviewOrder = async (id, action) => { assert.equal(action, "review"); reviewedIds.push(id); };
+  const flagged = renderMenu({ ...activeOrder, etsyImportReview: true });
+  const action = reviewAction(flagged);
+  assert.ok(action);
+  assert.deepEqual(reviewedIds, []);
+  await act(async () => action.props.onSelect({ preventDefault() {} }));
+  assert.deepEqual(reviewedIds, [activeOrder.id]);
+  act(() => flagged.unmount());
+});
+
+test("a previously cleared import can be reopened deliberately without editing or changing status", async () => {
+  const linked = { ...activeOrder, etsyOrder: { receiptId: "123", transactionId: "456", quantityIndex: 1 } };
+  for (const item of [linked, { ...linked, deleted: true, etsyImportReview: false }]) {
+    const menu = renderMenu(item);
+    assert.equal(reviewAction(menu), undefined);
+    act(() => menu.unmount());
+  }
+  const requests: [string, string][] = [];
+  reviewOrder = async (id, action) => { requests.push([id, action]); };
+  saveOrder = async () => assert.fail("ordinary edits are not a review action");
+  const menu = renderMenu({ ...linked, etsyImportReview: false });
+  try {
+    const action = reviewAction(menu);
+    assert.ok(action?.children.includes("Reopen Etsy review"));
+    assert.deepEqual(requests, []);
+    await act(async () => action!.props.onSelect({ preventDefault() {} }));
+    assert.deepEqual(requests, [[linked.id, "reopen"]]);
+  } finally { act(() => menu.unmount()); }
+});
+
+test("review ignores repeat taps, keeps a failed menu open and closes after a successful retry", async () => {
+  let attempts = 0;
+  let closes = 0;
+  let rejectSave!: (error: Error) => void;
+  reviewOrder = async () => {
+    if (++attempts === 1) await new Promise<void>((_, reject) => { rejectSave = reject; });
+  };
+  const flagged = renderMenu({ ...activeOrder, etsyImportReview: true }, undefined, () => closes++);
+  const select = () => reviewAction(flagged)!.props.onSelect({ preventDefault() {} });
+  try {
+    let first!: Promise<void>;
+    act(() => { first = select(); });
+    assert.equal(reviewAction(flagged)?.props.disabled, true);
+    await act(async () => select());
+    assert.equal(attempts, 1);
+    await act(async () => { rejectSave(new Error("Unavailable")); await first; });
+    assert.equal(closes, 0);
+    assert.equal(reviewAction(flagged)?.props.disabled, false);
+    assert.match(JSON.stringify(flagged.root.findByProps({ role: "alert" }).children), /try again/i);
+    await act(async () => select());
+    assert.equal(attempts, 2);
+    assert.equal(closes, 1);
+    assert.equal(flagged.root.findAllByProps({ role: "alert" }).length, 0);
+  } finally { act(() => flagged.unmount()); }
 });

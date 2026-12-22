@@ -190,6 +190,42 @@ test("import adds each new unit once and skips receipts linked by hand", async (
   assert.equal(connectionDocs()[0]!.syncLease, undefined);
 });
 
+test("review and reopen affect one unit only and survive repeated import", async () => {
+  const { POST } = require("../app/api/items/etsy-review/route") as typeof import("../app/api/items/etsy-review/route");
+  const [first, second] = items().docs.filter(doc => doc.etsyImportReview === true);
+  assert.ok(first && second);
+  const orderId = first.id;
+  await items().insertOne({ id: "deleted-review", deleted: true, etsyImportReview: true });
+  await items().insertOne({ id: "unflagged-review", deleted: false });
+  const save = (orderId: unknown, action?: unknown) => POST(new Request("https://example.test/api/items/etsy-review", {
+    method: "POST", body: JSON.stringify({ orderId, action }),
+  }));
+  for (const invalid of ["", { $ne: null }]) assert.equal((await save(invalid, "review")).status, 400);
+  for (const invalid of [undefined, null, false, "toggle", { $ne: "review" }]) {
+    assert.equal((await save(orderId, invalid)).status, 400);
+    assert.equal(first.etsyImportReview, true);
+  }
+  const untouched = structuredClone(items().docs.filter(doc => doc.id !== orderId));
+  const original = structuredClone(first);
+  for (const action of ["review", "reopen"]) {
+    for (const unavailable of ["missing-review", "deleted-review", "unflagged-review", "manual"]) {
+      assert.equal((await save(unavailable, action)).status, 404);
+    }
+    const etsyImportReview = action === "reopen";
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await save(orderId, action);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { orderId, etsyImportReview });
+      assert.deepEqual(first, { ...original, etsyImportReview });
+    }
+    const repeated = await sync.syncEtsyOrders(db as never);
+    assert.equal(repeated?.imported, 0);
+    assert.deepEqual(first, { ...original, etsyImportReview });
+    assert.equal(second.etsyImportReview, true);
+    assert.deepEqual(items().docs.filter(doc => doc.id !== orderId), untouched);
+  }
+});
+
 test("an expiring access token is refreshed and the new refresh token saved", async () => {
   await collection("etsy-connection-test").updateOne({ _id: "etsy" }, { $set: { "tokens.accessTokenExpiresAt": Date.now() } });
   await sync.syncEtsyOrders(db as never);

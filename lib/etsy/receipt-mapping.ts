@@ -71,6 +71,20 @@ export function parseEtsySize(value: string): string {
 const variationValue = (transaction: EtsyTransaction, name: RegExp) =>
   transaction.variations?.find((variation) => name.test(decodeEtsyText(variation.formatted_name)))?.formatted_value;
 
+/** Legacy listings can omit Orientation. Explicit choices must agree on one axis. */
+function artworkOrientation(transaction: EtsyTransaction): "vertical" | "horizontal" | null {
+  let axis: "vertical" | "horizontal" | undefined;
+  for (const option of transaction.variations ?? []) {
+    if (!ETSY_ORDER_IMPORT.orientationVariationName.test(decodeEtsyText(option.formatted_name))) continue;
+    const value = decodeEtsyText(option.formatted_value);
+    const choice = ETSY_ORDER_IMPORT.verticalValue.test(value) ? "vertical"
+      : ETSY_ORDER_IMPORT.horizontalValue.test(value) ? "horizontal" : null;
+    if (!choice || (axis && axis !== choice)) return null;
+    axis = choice;
+  }
+  return axis ?? "horizontal";
+}
+
 /** Capitalizes each word, leaving parenthesized text as typed (extension behavior). */
 export function capitalizeCustomerName(name: string): string {
   return name.replace(/\([^)]*\)|[^()]+/g, (segment) =>
@@ -137,6 +151,7 @@ export function manualIntakeReason(transaction: EtsyTransaction): string | null 
   if (!sizeOption || parseEtsySize(sizeOption) === ETSY_ORDER_IMPORT.unparsedSize) {
     return `Unknown size${sizeOption ? ` "${decodeEtsyText(sizeOption)}"` : ""}: ${title}`;
   }
+  if (!artworkOrientation(transaction)) return `Unknown or conflicting orientation: ${title}`;
   return null;
 }
 
@@ -162,8 +177,7 @@ export function planReceiptImport(receipt: EtsyReceipt, now: number, createId: (
 
   const orders = units.map(({ transaction, quantityIndex }, index): Item => {
     const design = parseEtsyDesign(transaction.title ?? "");
-    const orientation = decodeEtsyText(variationValue(transaction, ETSY_ORDER_IMPORT.orientationVariationName));
-    const isVertical = ETSY_ORDER_IMPORT.verticalValue.test(orientation);
+    const isVertical = artworkOrientation(transaction) === "vertical";
     const isCenterFade = ETSY_ORDER_IMPORT.centerFadeText.test(optionText(transaction));
     const suffix = units.length > FIRST_UNIT ? ` (${index + FIRST_UNIT}/${units.length})` : "";
     const tokens = `${isVertical ? " (vertical)" : ""}${isCenterFade ? " (center fade)" : ""}`;
