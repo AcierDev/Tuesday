@@ -31,6 +31,7 @@ import { NavbarPrintMenu } from "@/components/ui/NavbarPrintMenu";
 import { NavbarSettingsMenu } from "@/components/ui/NavbarSettingsMenu";
 import { useViewerStore } from "@/stores/useViewerStore";
 import { hasArea, type Area } from "@/lib/accounts/access-map";
+import { isShown } from "@/lib/hidden-pages";
 import { useNavRailScale } from "@/components/ui/useNavRailScale";
 
 //╔═══╗ ════════════════════════════════════════════════════════════════ ╔═══╗
@@ -169,7 +170,7 @@ export function Navbar({
           />
           <div className="flex-1 overflow-y-auto no-scrollbar">
             <div className="flex flex-col space-y-1 pt-6 px-3">
-              {mainNavItems.filter((item) => can(item.area)).map((item, index) => {
+              {mainNavItems.filter((item) => can(item.area) && (!("href" in item) || isShown(item.href))).map((item, index) => {
                 if (item.type === "divider") {
                   return (
                     <Separator
