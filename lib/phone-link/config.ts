@@ -17,5 +17,6 @@ export const PHONE_LINK_LIMITS = {
   /** The Mac's check-in is saved about this often, not on every sync. */
   seenEveryMs: 15_000,
   /** Finished requests are kept this long, so a phone that was off still learns the result. */
+  maxDevices: 5,
   keepResultsMs: 14 * 24 * 60 * 60 * 1000,
 } as const;

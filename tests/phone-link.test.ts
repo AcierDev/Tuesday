@@ -11,6 +11,10 @@ import { createAccount } from "../lib/accounts/admin";
 import { createAccountToken } from "../lib/accounts/session";
 import { memoryAccountStore, setAccountStoreForTests, type AccountStore } from "../lib/accounts/store";
 import { PHONE_LINK_LIMITS } from "../lib/phone-link/config";
+import { generateKeyPairSync, verify } from "node:crypto";
+import { GET as news } from "../app/api/phone-link/news/route";
+import { POST as addPhone } from "../app/api/phone-link/device/route";
+import { alertPhones, makePass, pushSettings } from "../lib/phone-link/push";
 import { syncMac } from "../lib/phone-link/link";
 import { memoryPhoneLinkStore, phoneLinkStore, setPhoneLinkStoreForTests } from "../lib/phone-link/store";
 import { createAccessToken, SITE_ACCESS_COOKIE } from "../lib/site-access";
@@ -144,4 +148,44 @@ test("finished requests are cleared after a while, and the check-in isn't saved 
   await store.addCommand("me", { id: id(1), generation: GENERATION, data: "QQ==", state: "done", at: at(0).toISOString(), stateAt: at(0).toISOString(), result: null });
   await syncMac(store, "me", { generation: GENERATION }, at(PHONE_LINK_LIMITS.keepResultsMs + 1_000));
   assert.deepEqual(await store.commands("me", 10), []);
+});
+
+test("the background check says when a message arrived, and only to its owner", async () => {
+  await sync(owner, { fresh: true });
+  const check = async (session: string) => (await news(request(session, "/news"))).json();
+  assert.equal((await check(owner)).newsAt, null);
+  await syncMac(phoneLinkStore(), (await accounts.findByUsername("avery"))!.id, { generation: GENERATION, news: true }, new Date("2026-12-23T10:00:00Z"));
+  assert.equal((await check(owner)).newsAt, "2026-12-23T10:00:00.000Z");
+  await sync(owner, { items: [{ id: id(1), data: "QUJD" }] });
+  assert.equal((await check(owner)).newsAt, "2026-12-23T10:00:00.000Z", "a changed draft is not news");
+  assert.equal((await see(owner)).newsAt, "2026-12-23T10:00:00.000Z");
+  assert.equal((await check(other)).newsAt, null);
+  assert.equal((await news(request(worker, "/news"))).status, 403);
+});
+
+test("iPhones are signed up by their owner, alerted without details, and dropped when gone", async () => {
+  await sync(owner, { fresh: true });
+  const token = "ab".repeat(32), store = phoneLinkStore(), who = (await accounts.findByUsername("avery"))!.id;
+  const add = (session: string, body: object) => addPhone(request(session, "/device", "POST", body));
+  assert.equal((await add(worker, { token, generation: GENERATION })).status, 403);
+  assert.equal((await add(owner, { token: "nope", generation: GENERATION })).status, 400);
+  assert.equal((await add(other, { token, generation: GENERATION })).status, 400);
+  assert.deepEqual(await (await add(owner, { token, generation: GENERATION, test: true })).json(), { push: false });
+  const settings = { key: "k", keyId: "i", team: "t" }, seen: unknown[] = [];
+  await alertPhones(store, who, settings, async (device) => { seen.push(device.token, device.test); return { status: 200, reason: "" }; });
+  assert.deepEqual(seen, [token, true]);
+  await alertPhones(store, who, settings, async () => { throw new Error("offline"); });
+  assert.equal((await store.devices(who)).length, 1);
+  await alertPhones(store, who, settings, async () => ({ status: 410, reason: "Unregistered" }));
+  assert.equal((await store.devices(who)).length, 0);
+});
+
+test("the pass for Apple is signed with the key", () => {
+  const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const key = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+  const settings = pushSettings({ APNS_KEY: key.replace(/\n/g, "\\n"), APNS_KEY_ID: "KEY", APNS_TEAM_ID: "TEAM" })!;
+  const [head, body, signed] = makePass(settings, 5_000).split(".") as [string, string, string];
+  assert.deepEqual(JSON.parse(Buffer.from(body, "base64url").toString()), { iss: "TEAM", iat: 5 });
+  assert.ok(verify("sha256", Buffer.from(`${head}.${body}`), { key: publicKey, dsaEncoding: "ieee-p1363" }, Buffer.from(signed, "base64url")));
+  assert.equal(pushSettings({}), null);
 });

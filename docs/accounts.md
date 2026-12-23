@@ -38,4 +38,5 @@ The owner's Mac keeps a sealed copy of its conversations in `phone-link-items-<m
 
 - Admin accounts only, and each admin sees only their own.
 - A Mac takes each request once. One that stops midway stays "taken" and is never handed out again, so a reply can't go out twice.
+- A new customer message only sets a time here (`newsAt`). iPhone alerts say "New customer message" with no name or text. They need `APNS_KEY`, `APNS_KEY_ID` and `APNS_TEAM_ID`; without them phones check by themselves.
 - `DELETE /api/phone-link` removes the copy. The Mac app does this when a phone is disconnected.

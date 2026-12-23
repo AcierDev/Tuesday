@@ -25,9 +25,9 @@ const list = (value: unknown, max: number): Record<string, unknown>[] => {
 export async function readLink(store: PhoneLinkStore, owner: string, since: number) {
   // Read first: anything saved after this shows up next time.
   const meta = await store.meta(owner);
-  if (!meta) return { generation: null, rev: 0, macSeenAt: null, items: [], commands: [] };
+  if (!meta) return { generation: null, rev: 0, macSeenAt: null, newsAt: null, items: [], commands: [] };
   const [items, commands] = await Promise.all([store.items(owner, since), store.commands(owner, LIMITS.maxCommandsListed)]);
-  return { generation: meta.generation, rev: meta.rev, macSeenAt: meta.macSeenAt, items,
+  return { generation: meta.generation, rev: meta.rev, macSeenAt: meta.macSeenAt, newsAt: meta.newsAt ?? null, items,
     commands: commands.filter((one) => one.generation === meta.generation).map(({ data: _data, generation: _generation, ...rest }) => rest) };
 }
 
@@ -56,9 +56,11 @@ export async function syncMac(store: PhoneLinkStore, owner: string, input: unkno
   await store.saveItems(owner, items);
   await store.removeFiles(owner, dropped);
   for (const { id, result } of results) await store.move(owner, id, "taken", "done", at, result);
+  // Only that something arrived, and when. Never who wrote or what.
+  const news = body.news === true;
   // The new number is published only after its items are in, so a phone never skips one.
-  if (items.length || now.getTime() - Date.parse(meta.macSeenAt) >= LIMITS.seenEveryMs) {
-    await store.saveMeta({ ...meta, rev: items.length ? rev : meta.rev, macSeenAt: at });
+  if (news || items.length || now.getTime() - Date.parse(meta.macSeenAt) >= LIMITS.seenEveryMs) {
+    await store.saveMeta({ ...meta, rev: items.length ? rev : meta.rev, macSeenAt: at, ...(news ? { newsAt: at } : {}) });
     await store.dropFinished(owner, new Date(now.getTime() - LIMITS.keepResultsMs).toISOString());
   }
 
@@ -69,7 +71,7 @@ export async function syncMac(store: PhoneLinkStore, owner: string, input: unkno
       if (await store.move(owner, one.id, "waiting", "taken", at)) commands.push({ id: one.id, data: one.data, at: one.at });
     }
   }
-  return { ok: true as const, commands };
+  return { ok: true as const, commands, news };
 }
 
 export async function addCommand(store: PhoneLinkStore, owner: string, input: unknown, now = new Date()) {
@@ -84,4 +86,15 @@ export async function addCommand(store: PhoneLinkStore, owner: string, input: un
   // The same id twice is a retry of a request that already arrived.
   await store.addCommand(owner, command);
   return { id: command.id };
+}
+
+const TOKEN = /^[a-f0-9]{64,200}$/;
+
+export async function addDevice(store: PhoneLinkStore, owner: string, input: unknown, now = new Date()) {
+  const body = (input ?? {}) as Record<string, unknown>;
+  if (typeof body.token !== "string" || !TOKEN.test(body.token)) throw new AccountInputError("Invalid device.");
+  const meta = await store.meta(owner);
+  if (!meta || meta.generation !== readId(body.generation)) throw new AccountInputError("This phone needs to be connected to your Mac again.");
+  await store.saveDevice(owner, { token: body.token, test: body.test === true, at: now.toISOString() });
+  for (const old of (await store.devices(owner)).slice(LIMITS.maxDevices)) await store.removeDevice(owner, old.token);
 }

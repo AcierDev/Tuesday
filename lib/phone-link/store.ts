@@ -1,7 +1,9 @@
 // A sealed mailbox between the owner's Mac and phone. Everything in `data` is encrypted
 // with a key that only those two devices have, so this server can't read or change it.
 
-export type LinkMeta = { owner: string; generation: string; rev: number; macSeenAt: string };
+export type LinkMeta = { owner: string; generation: string; rev: number; macSeenAt: string; /** When the newest customer message arrived. */ newsAt?: string };
+/** An iPhone that wants alerts. `test` is for apps installed straight from Xcode. */
+export type LinkDevice = { token: string; test: boolean; at: string };
 export type LinkItem = { id: string; rev: number; data: string | null };
 /** waiting: not picked up. taken: the Mac has it, and never gets it twice. done: `result` says how it went. */
 export type CommandState = "waiting" | "taken" | "done" | "canceled";
@@ -26,6 +28,9 @@ export interface PhoneLinkStore {
   saveFile(owner: string, id: string, data: Buffer): Promise<void>;
   removeFiles(owner: string, ids: string[]): Promise<void>;
   countFiles(owner: string): Promise<number>;
+  devices(owner: string): Promise<LinkDevice[]>;
+  saveDevice(owner: string, device: LinkDevice): Promise<void>;
+  removeDevice(owner: string, token: string): Promise<void>;
   wipe(owner: string): Promise<void>;
 }
 
@@ -42,6 +47,7 @@ export function mongoPhoneLinkStore(): PhoneLinkStore {
   const items = async () => (await db()).collection<Kept<LinkItem>>(`phone-link-items-${mode}`);
   const commands = async () => (await db()).collection<Kept<LinkCommand>>(`phone-link-commands-${mode}`);
   const files = async () => (await db()).collection<{ _id: string; owner: string; data: unknown }>(`phone-link-files-${mode}`);
+  const devices = async () => (await db()).collection<Kept<LinkDevice>>(`phone-link-devices-${mode}`);
   const ready = () => (indexed ??= Promise.all([
     items().then((rows) => rows.createIndex({ owner: 1, rev: 1 })),
     commands().then((rows) => rows.createIndex({ owner: 1, state: 1, at: 1 })),
@@ -96,9 +102,12 @@ export function mongoPhoneLinkStore(): PhoneLinkStore {
     },
     async removeFiles(owner, ids) { if (ids.length) await (await files()).deleteMany({ _id: { $in: ids.map((id) => key(owner, id)) } }); },
     async countFiles(owner) { return (await files()).countDocuments({ owner }); },
+    async devices(owner) { return (await devices()).find({ owner }, { projection: hidden }).sort({ at: -1 }).toArray() as Promise<LinkDevice[]>; },
+    async saveDevice(owner, device) { await (await devices()).replaceOne({ _id: key(owner, device.token) }, { owner, ...device }, { upsert: true }); },
+    async removeDevice(owner, token) { await (await devices()).deleteOne({ _id: key(owner, token) }); },
     async wipe(owner) {
       await (await metas()).deleteOne({ _id: owner });
-      await Promise.all([(await items()).deleteMany({ owner }), (await commands()).deleteMany({ owner }), (await files()).deleteMany({ owner })]);
+      await Promise.all([(await devices()).deleteMany({ owner }), (await items()).deleteMany({ owner }), (await commands()).deleteMany({ owner }), (await files()).deleteMany({ owner })]);
     },
   };
 }
@@ -109,6 +118,7 @@ export function memoryPhoneLinkStore(): PhoneLinkStore {
   const items = new Map<string, Kept<LinkItem>>();
   const commands = new Map<string, Kept<LinkCommand>>();
   const files = new Map<string, { owner: string; data: Buffer }>();
+  const devices = new Map<string, Kept<LinkDevice>>();
   const bare = <T extends object>({ _id: _i, owner: _o, ...rest }: Kept<T>) => structuredClone(rest) as unknown as T;
   const of = (owner: string) => [...commands.values()].filter((row) => row.owner === owner);
   return {
@@ -138,9 +148,12 @@ export function memoryPhoneLinkStore(): PhoneLinkStore {
     async saveFile(owner, id, data) { files.set(key(owner, id), { owner, data }); },
     async removeFiles(owner, ids) { for (const id of ids) files.delete(key(owner, id)); },
     async countFiles(owner) { return [...files.values()].filter((row) => row.owner === owner).length; },
+    async devices(owner) { return [...devices.values()].filter((row) => row.owner === owner).sort((a, b) => b.at.localeCompare(a.at)).map((row) => bare<LinkDevice>(row)); },
+    async saveDevice(owner, device) { devices.set(key(owner, device.token), { _id: key(owner, device.token), owner, ...device }); },
+    async removeDevice(owner, token) { devices.delete(key(owner, token)); },
     async wipe(owner) {
       metas.delete(owner);
-      for (const rows of [items, commands, files]) for (const [id, row] of rows) if (row.owner === owner) rows.delete(id);
+      for (const rows of [devices, items, commands, files]) for (const [id, row] of rows) if (row.owner === owner) rows.delete(id);
     },
   };
 }
