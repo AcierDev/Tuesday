@@ -5,7 +5,7 @@ import { isOrderWip } from "@/lib/order-wip";
 import { parseSquareSize } from "@/lib/production-metrics";
 import { laDayKey } from "@/lib/debt-metrics";
 import { scheduleVersion } from "@/app/api/weekly-schedules/version";
-import { parseNameTokens } from "@/components/orders/name-tokens";
+import { isRushedName } from "@/lib/order-rush";
 import { PRE_WIP_STATUSES } from "@/components/production-planning/constants";
 import { getDesignFamily } from "@/components/production-planning/design-family";
 import {
@@ -277,7 +277,7 @@ export async function runAutoPlan({
       squares: calculateSquares(item),
       dueMs: parseDueMs(item.dueDate),
       family: getDesignFamily(item.design, item.id),
-      rushed: parseNameTokens(item.customerName ?? "").isRushed,
+      rushed: isRushedName(item.customerName),
     }))
     .filter((entry) => entry.squares > 0);
 

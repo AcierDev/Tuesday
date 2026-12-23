@@ -10,10 +10,10 @@ import { cn, splitFirstTwoWords } from "@/utils/functions";
 import { parseMinecraftColors } from "@/utils/parseMinecraftColors";
 import type { ReactNode } from "react";
 import { ORDER_ROW_LAYOUT } from "@/config/order-attention-layout";
+import { RUSHED_TOKEN } from "@/lib/order-rush";
 import type { Item } from "@/typings/types";
 import { OrderTextPreview } from "./OrderTextPreview";
 
-const RUSHED_TOKEN = /\(rushed\)/i;
 const SEMI_RUSHED_TOKEN = /\(semi-rushed\)/i;
 const SEMI_RUSHED_ICON_STROKE_WIDTH = 2.75;
 const LOCAL_TOKEN = /\(local\)/i;
