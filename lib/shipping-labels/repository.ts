@@ -221,6 +221,7 @@ export async function futureLabelCounts(
     .find({}, {
       projection: {
         orderId: 1,
+        sourceFileName: 1,
         processingStatus: 1,
         tracker: 1,
         createdAt: 1,
@@ -236,12 +237,17 @@ export async function futureLabelCounts(
       used: 0,
       issues: 0,
     });
+    const category = classifyShippingLabel(record);
+    if (category === "sticker") {
+      summary.stickers = (summary.stickers ?? 0) + 1;
+      continue;
+    }
     summary.total += 1;
     summary.latestCreatedAt = Math.max(
       summary.latestCreatedAt ?? 0,
       record.createdAt
     );
-    summary[classifyShippingLabel(record)]++;
+    summary[category]++;
   }
 
   return summaries;

@@ -6,6 +6,7 @@ import {
   MAX_LABEL_PAGE_COUNT,
   MAX_LABEL_PDF_BYTES,
 } from "./config";
+import { isBoxSticker } from "./status";
 import { futurePageKey, futureSourceKey } from "./storage";
 
 const PDF_CONTENT_TYPE = "application/pdf";
@@ -119,7 +120,7 @@ export async function ingestShippingLabelPdf(
       pageNumber,
       pageCount: pages.length,
       s3Key,
-      processingStatus: "pending",
+      processingStatus: isBoxSticker(input) ? "ready" : "pending",
       trackingNumber: null,
       carrier: null,
       trackerId: null,

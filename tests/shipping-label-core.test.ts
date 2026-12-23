@@ -142,6 +142,9 @@ test("every future label needs confirmed shipping before order completion", () =
     false
   );
   assert.equal(canCompleteFutureLabelOrder([]), false);
+  const sticker = { ...labelRecord(null), sourceFileName: "Sticker - directions.pdf" };
+  assert.equal(canCompleteFutureLabelOrder([sticker]), false);
+  assert.equal(canCompleteFutureLabelOrder([labelRecord("delivered"), sticker]), true);
 });
 
 test("PDF splitting produces one PDF per page with original dimensions", async () => {

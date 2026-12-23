@@ -113,15 +113,16 @@ export function ViewLabel({
     orderLabels,
     futureSummaries[orderId]
   );
+  const filesExist = pdfExists || Boolean(futureSummaries[orderId]?.stickers);
   const [activeTab, setActiveTab] = useState<TabValue>(
-    pdfExists ? "view" : "manage"
+    filesExist ? "view" : "manage"
   );
   const hasFixedHeightContent =
-    activeTab === "manage" || hasLegacyPdf || !pdfExists;
+    activeTab === "manage" || hasLegacyPdf || !filesExist;
 
   useEffect(() => {
-    if (!pdfExists && activeTab === "view") setActiveTab("manage");
-  }, [pdfExists, activeTab]);
+    if (!filesExist && activeTab === "view") setActiveTab("manage");
+  }, [filesExist, activeTab]);
 
   useEffect(() => {
     // Refresh labels when orderId changes
@@ -501,7 +502,7 @@ export function ViewLabel({
           <PillToggle
             active={activeTab}
             onChange={setActiveTab}
-            disabledValues={pdfExists ? [] : ["view"]}
+            disabledValues={filesExist ? [] : ["view"]}
           />
           <RequestLabelDialog orderId={orderId} customer={item?.customerName} hasLabel={pdfExists} />
           {item && canBuyLabels && <FedExBuyLabelDialog item={item} />}
@@ -565,7 +566,7 @@ export function ViewLabel({
 
               </div>
             </div>
-          ) : !pdfExists ? (
+          ) : !filesExist ? (
             <div className="flex-1 flex items-center justify-center">
               <Alert className="max-w-md border-blue-500/30 bg-blue-500/5">
                 <AlertCircle className="h-4 w-4 text-blue-400" />

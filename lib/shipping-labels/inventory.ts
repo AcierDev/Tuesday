@@ -33,6 +33,7 @@ export function shippingLabelInventoryCounts(
     unused: 0,
     used: 0,
     issues: 0,
+    sticker: 0,
   };
   for (const label of labels) counts[classifyShippingLabel(label)] += 1;
   return counts;

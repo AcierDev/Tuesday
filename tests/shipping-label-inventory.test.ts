@@ -19,6 +19,7 @@ const EXPECTED_INVENTORY_COUNTS = {
   unused: 2,
   used: 1,
   issues: 2,
+  sticker: 0,
 };
 const LABEL_CREATED_AT = 1;
 
@@ -115,6 +116,26 @@ test("order summary counts do not report unknown or failed trackers as used", as
       latestCreatedAt: LABEL_CREATED_AT,
     },
   });
+});
+
+test("a box sticker is listed and printable but never counted as a label", async () => {
+  const sticker = {
+    ...record("s", "issue"),
+    sourceFileName: "Sticker - delivery directions.pdf",
+    processingStatus: "ready" as const,
+  };
+  const labels = [record("a", "pre_transit"), sticker];
+  const countsFor = (records: ShippingLabelRecord[]) =>
+    futureLabelCounts({
+      collection: () => ({ find: () => ({ toArray: async () => records }) }),
+    } as unknown as Db);
+
+  assert.equal(shippingLabelInventoryCounts(labels).sticker, 1);
+  assert.deepEqual([...normalizePrintableSelection(new Set(["a", "s"]), labels)], ["a", "s"]);
+  assert.deepEqual(await countsFor(labels), {
+    "order-1": { total: 1, unused: 1, used: 0, issues: 0, stickers: 1, latestCreatedAt: LABEL_CREATED_AT },
+  });
+  assert.equal((await countsFor([sticker]))["order-1"]?.total, 0);
 });
 
 test("unused, freshly unknown and shipped labels remain selectable for printing", () => {

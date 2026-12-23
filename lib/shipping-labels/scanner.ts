@@ -5,6 +5,7 @@ import type {
 } from "@/types/shipping-labels";
 import type { Tracker } from "@/typings/types";
 import { normalizeTrackingInfo } from "@/lib/shipping-label-extraction";
+import { isBoxSticker } from "./status";
 
 export type ManualShippingLabelTracking = {
   trackingNumber: string;
@@ -75,6 +76,7 @@ export async function scanShippingLabel(
 ): Promise<ShippingLabelRecord> {
   const existing = await deps.getLabel(labelId);
   if (!existing) throw new Error("Shipping label not found.");
+  if (isBoxSticker(existing)) return existing;
 
   if (existing.processingStatus === "ready" && existing.tracker && !manual) {
     await deps.upsertTrackerProjection(existing.orderId, existing.tracker);

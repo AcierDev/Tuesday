@@ -6,7 +6,7 @@ export type ShippingLabelProcessingStatus =
   | "ready"
   | "needs_review";
 
-export type ShippingLabelCategory = "unused" | "used" | "issues";
+export type ShippingLabelCategory = "unused" | "used" | "issues" | "sticker";
 
 export type ShippingLabelCarrier = "FedEx" | "UPS" | "USPS" | "DHL";
 
@@ -34,6 +34,8 @@ export type FutureLabelSummary = {
   unused: number;
   used: number;
   issues: number;
+  /** Pages for the box that aren't postage. Not part of the total. */
+  stickers?: number;
   latestCreatedAt?: number;
 };
 

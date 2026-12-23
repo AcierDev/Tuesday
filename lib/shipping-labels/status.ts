@@ -22,11 +22,23 @@ export const NOT_YET_SHIPPED_TRACKER_STATUSES: ReadonlySet<TrackerStatus> = new 
 type ClassifiableShippingLabel = Pick<
   ShippingLabelRecord,
   "processingStatus" | "tracker"
->;
+> & { sourceFileName?: string };
+
+const STICKER_FILE_NAME = /^\s*sticker\b/i;
+
+/**
+ * A page that goes on the box but isn't postage, such as delivery directions.
+ * Its file name starts with "Sticker". It prints with the labels and is never
+ * scanned, counted as a label or used to complete an order.
+ */
+export function isBoxSticker(record: { sourceFileName?: string }): boolean {
+  return STICKER_FILE_NAME.test(record.sourceFileName ?? "");
+}
 
 export function classifyShippingLabel(
   record: ClassifiableShippingLabel
 ): ShippingLabelCategory {
+  if (isBoxSticker(record)) return "sticker";
   if (record.processingStatus !== "ready" || !record.tracker) {
     return "issues";
   }
@@ -40,15 +52,15 @@ export function classifyShippingLabel(
 export function canCompleteFutureLabelOrder(
   records: ClassifiableShippingLabel[]
 ): boolean {
+  const postage = records.filter((record) => !isBoxSticker(record));
   return (
-    records.length > 0 &&
-    records.every((record) => classifyShippingLabel(record) === "used")
+    postage.length > 0 &&
+    postage.every((record) => classifyShippingLabel(record) === "used")
   );
 }
 
 export function isShippingLabelPrintable(
   record: ClassifiableShippingLabel
 ): boolean {
-  const category = classifyShippingLabel(record);
-  return category === "unused" || category === "used";
+  return classifyShippingLabel(record) !== "issues";
 }

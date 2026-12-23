@@ -111,6 +111,20 @@ test("re-uploading the same PDF returns existing records without new writes", as
   assert.equal(memory.uploadedObjects.size, firstObjectCount);
 });
 
+test("a box sticker is saved ready, so it is never read for a tracking number", async () => {
+  const memory = createMemoryDeps();
+  const result = await ingestShippingLabelPdf(
+    {
+      orderId: "order-1",
+      sourceFileName: "Sticker - delivery directions.pdf",
+      pdfBuffer: await makePdf(1),
+    },
+    memory.deps
+  );
+
+  assert.deepEqual(result.labels.map((record) => record.processingStatus), ["ready"]);
+});
+
 test("ingestion rejects missing orders before writing storage", async () => {
   const memory = createMemoryDeps();
 

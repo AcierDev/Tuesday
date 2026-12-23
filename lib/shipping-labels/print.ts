@@ -38,7 +38,9 @@ function selectLabelsForPrinting(
 
   if ("scope" in request) {
     return orderLabels
-      .filter((record) => classifyShippingLabel(record) === "unused")
+      .filter((record) =>
+        ["unused", "sticker"].includes(classifyShippingLabel(record))
+      )
       .sort(compareInventoryOrder);
   }
 

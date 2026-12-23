@@ -1,6 +1,6 @@
 import type { ShippingLabelRecord } from "@/types/shipping-labels";
 import { ItemStatus, type Item } from "@/typings/types";
-import { canCompleteFutureLabelOrder } from "./status";
+import { canCompleteFutureLabelOrder, isBoxSticker } from "./status";
 
 export type FutureLabelCompletionDeps = {
   listLabels: (orderId: string) => Promise<ShippingLabelRecord[]>;
@@ -13,7 +13,9 @@ export async function evaluateFutureLabelCompletion(
   orderId: string,
   deps: FutureLabelCompletionDeps
 ): Promise<boolean | null> {
-  const labels = await deps.listLabels(orderId);
+  const labels = (await deps.listLabels(orderId)).filter(
+    (label) => !isBoxSticker(label)
+  );
   if (labels.length === 0) return null;
   if (!canCompleteFutureLabelOrder(labels)) return false;
 

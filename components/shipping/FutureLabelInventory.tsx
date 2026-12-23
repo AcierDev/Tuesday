@@ -10,6 +10,7 @@ import {
   PackageCheck,
   Printer,
   RefreshCw,
+  StickyNote,
   Trash2,
   Wrench,
 } from "lucide-react";
@@ -45,6 +46,7 @@ const FILTERS: Array<{
   { value: "unused", label: "Unused" },
   { value: "used", label: "Used" },
   { value: "issues", label: "Issues" },
+  { value: "sticker", label: "Stickers" },
 ];
 
 const CARRIERS: ShippingLabelCarrier[] = ["UPS", "FedEx", "USPS", "DHL"];
@@ -62,6 +64,13 @@ function isAwaitingTracking(record: ShippingLabelRecord): boolean {
 
 function categoryPresentation(record: ShippingLabelRecord) {
   const category = classifyShippingLabel(record);
+  if (category === "sticker") {
+    return {
+      label: "Not postage",
+      icon: StickyNote,
+      className: "bg-violet-500/10 text-violet-300 ring-violet-500/30",
+    };
+  }
   // Printable like any unused label; the carrier just has no scans yet.
   if (isAwaitingTracking(record)) {
     return {
@@ -247,7 +256,9 @@ export function FutureLabelInventory({
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1 rounded-lg bg-background/60 p-1 ring-1 ring-border/70">
-          {FILTERS.map((option) => (
+          {FILTERS.filter(
+            (option) => option.value !== "sticker" || counts.sticker > 0
+          ).map((option) => (
             <button
               key={option.value}
               type="button"
@@ -312,7 +323,9 @@ export function FutureLabelInventory({
                       />
                     )}
                     <span className="font-medium text-foreground">
-                      Label {record.pageNumber}
+                      {category === "sticker"
+                        ? "Box sticker"
+                        : `Label ${record.pageNumber}`}
                     </span>
                   </div>
                   <p className="truncate text-[11px] text-muted-foreground" title={record.sourceFileName}>
@@ -341,6 +354,10 @@ export function FutureLabelInventory({
                       </p>
                     )}
                   </>
+                ) : category === "sticker" ? (
+                  <p className="text-muted-foreground">
+                    Print it and stick it on the box.
+                  </p>
                 ) : (
                   <p className="text-red-300">
                     {record.processingError ?? "Tracking is still being scanned."}

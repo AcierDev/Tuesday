@@ -371,3 +371,21 @@ test("scan HTTP passes validated manual tracking correction", async () => {
     },
   ]);
 });
+
+test("scanning leaves a box sticker alone", async () => {
+  const sticker = {
+    ...pendingLabel("sticker-1"),
+    sourceFileName: "Sticker - delivery directions.pdf",
+  };
+  const refuse = async (): Promise<never> => {
+    throw new Error("A sticker must not be scanned.");
+  };
+  const deps = {
+    getLabel: async () => sticker,
+    claimLabel: refuse,
+    getObject: refuse,
+    extractTracking: refuse,
+  } as unknown as ScanShippingLabelDeps;
+
+  assert.equal(await scanShippingLabel("sticker-1", null, deps), sticker);
+});
