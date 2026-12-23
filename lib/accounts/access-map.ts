@@ -8,6 +8,7 @@ export const AREAS = [
   { id: "orders", label: "Orders", detail: "See, add and edit orders", employeeDefault: true, home: "/orders" },
   { id: "shipping", label: "Shipping labels", detail: "View, upload and print labels, quick labels", employeeDefault: true, home: "/quick-label" },
   { id: "request-labels", label: "Buy label button", detail: "Asks your Shipping chat to buy a label, with instructions", employeeDefault: true, home: null },
+  { id: "request-boxes", label: "Request boxes button", detail: "Asks your Box Making chat for boxes, which waits for your OK", employeeDefault: true, home: null },
   { id: "planner", label: "Planner", detail: "Weekly production plan", employeeDefault: true, home: "/production-planning" },
   { id: "calendar", label: "Company calendar", detail: "Closures and calendar notes", employeeDefault: true, home: "/calendar" },
   { id: "tools", label: "Shop tools", detail: "Print sheets, setup utility, calculator", employeeDefault: true, home: "/print" },
@@ -75,6 +76,7 @@ const RULES: readonly Rule[] = [
   { path: "/api/calendar", allow: ["calendar"] },
 
   { path: "/api/label-requests", allow: ["request-labels"] },
+  { path: "/api/box-requests", allow: ["request-boxes"] },
   { path: "/api/shipping/fedex-pickup-status", exact: true, allow: ["orders", "shipping"] },
   { path: "/api/shipping/fedex", allow: ["buy-labels"] },
   { path: "/api/shipping/labels", methods: READ, allow: ["orders", "shipping"] },
@@ -111,6 +113,7 @@ const NAMED_PERSON_RULES: readonly Pick<Rule, "path" | "methods">[] = [
   { path: ACCOUNTS_PATH },
   { path: "/api/accounts" },
   { path: "/api/label-requests" },
+  { path: "/api/box-requests" },
   { path: "/api/shared-conversations", methods: ["POST", "PUT", "PATCH", "DELETE"] },
 ];
 

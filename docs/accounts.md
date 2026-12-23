@@ -27,3 +27,7 @@ Anyone with **Buy label button** turned on can ask for an order's label from its
 - One open request per order. An order that already has a label can't be requested.
 - A request is sent once. If the Mac stops midway it stays "Sending", and an admin clears it after checking the chat.
 - Closed requests stay in the collection as the record of who asked.
+
+## Request boxes button
+
+In the Mac app, anyone with **Request boxes button** turned on can ask for a box size and count. The request waits in `box-requests-<mode>`, and the admin's Mac passes it once to the owner's Box Making chat. That chat waits for the owner's OK. This server never orders anything. A request can be taken back until a Mac picks it up.
