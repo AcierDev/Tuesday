@@ -1,5 +1,7 @@
 import type { NextResponse } from "next/server";
 import { MILLISECONDS_PER_SECOND, SITE_ACCESS_COOKIE, SITE_ACCESS_DURATION_MS } from "../site-access";
+import { ACCOUNT_TIMING } from "./config";
+import { isAccountToken } from "./session";
 
 const EXPIRED = 0;
 const options = () => ({
@@ -10,7 +12,8 @@ const options = () => ({
 });
 
 export function setSessionCookie(response: NextResponse, token: string) {
-  response.cookies.set(SITE_ACCESS_COOKIE, token, { ...options(), maxAge: SITE_ACCESS_DURATION_MS / MILLISECONDS_PER_SECOND });
+  const lifetimeMs = isAccountToken(token) ? ACCOUNT_TIMING.sessionMs : SITE_ACCESS_DURATION_MS;
+  response.cookies.set(SITE_ACCESS_COOKIE, token, { ...options(), maxAge: lifetimeMs / MILLISECONDS_PER_SECOND });
 }
 export function clearSessionCookie(response: NextResponse) {
   response.cookies.set(SITE_ACCESS_COOKIE, "", { ...options(), maxAge: EXPIRED });

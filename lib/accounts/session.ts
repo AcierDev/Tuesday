@@ -1,4 +1,4 @@
-import { SITE_ACCESS_COOKIE, SITE_ACCESS_DURATION_MS, signValue, equalConstantTime, verifyAccessToken } from "../site-access";
+import { SITE_ACCESS_COOKIE, signValue, equalConstantTime, verifyAccessToken } from "../site-access";
 import { siteAccessSecret } from "../site-access-config";
 import { canOpen, type Area, type Viewer } from "./access-map";
 import { ACCOUNT_TIMING } from "./config";
@@ -8,18 +8,27 @@ const ACCOUNT_TOKEN_PREFIX = "account";
 const TOKEN_PATTERN = /^account\.([a-z0-9-]+)\.(\d+)\.(\d+)\.([a-f0-9]+)$/;
 
 export async function createAccountToken(account: Pick<AccountRecord, "id" | "version">, secret: string,
-  now = Date.now(), durationMs = SITE_ACCESS_DURATION_MS): Promise<string> {
+  now = Date.now(), durationMs: number = ACCOUNT_TIMING.sessionMs): Promise<string> {
   const payload = `${ACCOUNT_TOKEN_PREFIX}.${account.id}.${account.version}.${now + durationMs}`;
   return `${payload}.${await signValue(payload, secret)}`;
 }
 
-async function readAccountToken(token: string, secret: string, now: number): Promise<{ id: string; version: number } | null> {
+export const isAccountToken = (token: string) => token.startsWith(`${ACCOUNT_TOKEN_PREFIX}.`);
+
+async function readAccountToken(token: string, secret: string, now: number): Promise<{ id: string; version: number; expiresAt: number } | null> {
   const match = TOKEN_PATTERN.exec(token);
   if (!match || !secret) return null;
   const [, id = "", version, expiresAt, supplied = ""] = match;
   if (Number(expiresAt) <= now) return null;
   const payload = token.slice(0, token.lastIndexOf("."));
-  return equalConstantTime(supplied, await signValue(payload, secret)) ? { id, version: Number(version) } : null;
+  return equalConstantTime(supplied, await signValue(payload, secret)) ? { id, version: Number(version), expiresAt: Number(expiresAt) } : null;
+}
+
+/** A longer-lasting copy of a sign-in that is in use, or null when it isn't due. Call only after the account checks out. */
+export async function renewedToken(token: string | undefined, secret: string, now = Date.now()): Promise<string | null> {
+  const session = token ? await readAccountToken(token, secret, now) : null;
+  if (!session || session.expiresAt - now > ACCOUNT_TIMING.sessionMs - ACCOUNT_TIMING.sessionRenewMs) return null;
+  return createAccountToken(session, secret, now);
 }
 
 export const viewerOf = (account: AccountRecord): Viewer => ({
@@ -30,7 +39,7 @@ export const viewerOf = (account: AccountRecord): Viewer => ({
 export async function resolveViewer(token: string | undefined, secret: string, store: Pick<AccountStore, "findById" | "readSettings">,
   now = Date.now()): Promise<Viewer | null> {
   if (!token) return null;
-  if (token.startsWith(`${ACCOUNT_TOKEN_PREFIX}.`)) {
+  if (isAccountToken(token)) {
     const session = await readAccountToken(token, secret, now);
     if (!session) return null;
     const account = await store.findById(session.id);

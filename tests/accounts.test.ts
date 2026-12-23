@@ -9,10 +9,10 @@ import { GET as me } from "../app/api/me/route";
 import { POST as share } from "../app/api/shared-conversations/route";
 import { DELETE as signOut, POST as signIn } from "../app/api/site-access/route";
 import { AREAS, canOpen, EMPLOYEE_DEFAULT_AREAS, homePath, type Area, type Viewer } from "../lib/accounts/access-map";
-import { createAccount } from "../lib/accounts/admin";
+import { createAccount, updateAccount } from "../lib/accounts/admin";
 import { ACCOUNT_TIMING } from "../lib/accounts/config";
 import { hashPassword, verifyPassword } from "../lib/accounts/password";
-import { cachedAccountLookup, createAccountToken, resolveViewer } from "../lib/accounts/session";
+import { cachedAccountLookup, createAccountToken, renewedToken, resolveViewer } from "../lib/accounts/session";
 import { readSharedConversation } from "../lib/accounts/shared-conversations";
 import { memoryAccountStore, setAccountStoreForTests, type AccountStore } from "../lib/accounts/store";
 import { createAccessToken, SITE_ACCESS_COOKIE } from "../lib/site-access";
@@ -248,4 +248,28 @@ test("only the app manifest and icons skip the sign-in check", () => {
   const checked = (path: string) => new RegExp(`^${middlewareConfig.matcher[0]}$`).test(path);
   for (const path of ["/manifest.webmanifest", "/app-icon/192.png", "/app-icon/512.png"]) assert.equal(checked(path), false, path);
   for (const path of ["/", "/orders", "/api/items", "/api/accounts", "/manifest", "/app-iconx", "/images/hanging-examples.png"]) assert.equal(checked(path), true, path);
+});
+
+test("a sign-in in use never runs out, and an unused one eventually does", async () => {
+  const person = { id: "abc", version: 3 };
+  const start = Date.now();
+  const token = await createAccountToken(person, SECRET, start);
+  assert.equal(await renewedToken(token, SECRET, start + ACCOUNT_TIMING.sessionRenewMs / 2), null);
+  const later = start + ACCOUNT_TIMING.sessionMs - 1000;
+  const renewed = await renewedToken(token, SECRET, later);
+  assert.ok(renewed?.startsWith(`account.abc.3.${later + ACCOUNT_TIMING.sessionMs}.`));
+  assert.equal(await renewedToken(token, SECRET, start + ACCOUNT_TIMING.sessionMs + 1), null);
+  assert.equal(await renewedToken(token, "another-secret", later), null);
+  assert.equal(await renewedToken(await createAccessToken(SECRET, start), SECRET, later), null);
+});
+
+test("checking who is signed in extends the sign-in, but not for someone turned off", async () => {
+  const person = await createAccount(store, { name: "Rowan", username: "rowan", password: "made-up-password", role: "employee" });
+  const old = await createAccountToken(person, SECRET, Date.now() - 2 * ACCOUNT_TIMING.sessionRenewMs);
+  const ask = () => me(new Request("http://localhost/api/me", { headers: { cookie: `${SITE_ACCESS_COOKIE}=${old}` } }));
+  assert.match((await ask()).headers.get("set-cookie") ?? "", /account\..*Max-Age=34560000/);
+  await updateAccount(store, person.id, { active: false });
+  const refused = await ask();
+  assert.equal(refused.status, 401);
+  assert.equal(refused.headers.get("set-cookie"), null);
 });

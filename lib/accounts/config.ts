@@ -7,7 +7,12 @@ export const ACCOUNT_LIMITS = {
   maxAccounts: 100,
 } as const;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
 export const ACCOUNT_TIMING = {
+  /** How long a sign-in lasts without being used. Browsers allow at most 400 days. */
+  sessionMs: 400 * DAY_MS,
+  /** A sign-in in use is extended about this often, so it never runs out. */
+  sessionRenewMs: DAY_MS,
   /** How long a removed account or changed access can keep working. */
   lookupCacheMs: 5_000,
   /** Give up on a slow account lookup instead of holding the page. */
