@@ -116,6 +116,7 @@ const NAMED_PERSON_RULES: readonly Pick<Rule, "path" | "methods">[] = [
   { path: "/api/accounts" },
   { path: "/api/label-requests" },
   { path: "/api/box-requests" },
+  { path: "/api/phone-link" },
   { path: "/api/shared-conversations", methods: ["POST", "PUT", "PATCH", "DELETE"] },
 ];
 

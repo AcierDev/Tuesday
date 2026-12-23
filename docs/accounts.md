@@ -31,3 +31,11 @@ Anyone with **Buy label button** turned on can ask for an order's label from its
 ## Request boxes button
 
 In the Mac app, anyone with **Request boxes button** turned on can ask for a box size and count. The request waits in `box-requests-<mode>`, and the admin's Mac passes it once to the owner's Box Making chat. That chat waits for the owner's OK. This server never orders anything. A request can be taken back until a Mac picks it up.
+
+## Phone app
+
+The owner's Mac keeps a sealed copy of its conversations in `phone-link-items-<mode>` for the owner's phone, and picks up what the phone asks for from `phone-link-commands-<mode>`. Both are encrypted with a key that only the Mac and the paired phone have, so this server stores them without being able to read them.
+
+- Admin accounts only, and each admin sees only their own.
+- A Mac takes each request once. One that stops midway stays "taken" and is never handed out again, so a reply can't go out twice.
+- `DELETE /api/phone-link` removes the copy. The Mac app does this when a phone is disconnected.

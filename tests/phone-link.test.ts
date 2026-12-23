@@ -1,0 +1,147 @@
+import assert from "node:assert/strict";
+import { beforeEach, test } from "node:test";
+import { NextRequest } from "next/server";
+import { DELETE as cancel } from "../app/api/phone-link/commands/[id]/route";
+import { POST as ask } from "../app/api/phone-link/commands/route";
+import { GET as readFile, PUT as saveFile } from "../app/api/phone-link/files/[id]/route";
+import { POST as mac } from "../app/api/phone-link/mac/route";
+import { DELETE as disconnect, GET as read } from "../app/api/phone-link/route";
+import { canOpen } from "../lib/accounts/access-map";
+import { createAccount } from "../lib/accounts/admin";
+import { createAccountToken } from "../lib/accounts/session";
+import { memoryAccountStore, setAccountStoreForTests, type AccountStore } from "../lib/accounts/store";
+import { PHONE_LINK_LIMITS } from "../lib/phone-link/config";
+import { syncMac } from "../lib/phone-link/link";
+import { memoryPhoneLinkStore, phoneLinkStore, setPhoneLinkStoreForTests } from "../lib/phone-link/store";
+import { createAccessToken, SITE_ACCESS_COOKIE } from "../lib/site-access";
+
+const SECRET = "phone-link-test-secret";
+const PASSWORD = "made-up-password";
+const GENERATION = "a".repeat(32);
+const id = (n: number) => n.toString(16).padStart(32, "0");
+let accounts: AccountStore;
+let owner = "";
+let other = "";
+let worker = "";
+
+const cookie = async (role: "admin" | "employee", username: string) => {
+  const account = await createAccount(accounts, { name: username, username, password: PASSWORD, role });
+  return `${SITE_ACCESS_COOKIE}=${await createAccountToken(account, SECRET)}`;
+};
+const request = (session: string, path = "", method = "GET", body?: unknown) => new NextRequest(`http://localhost/api/phone-link${path}`,
+  { method, headers: { cookie: session }, ...(body === undefined ? {} : { body: body instanceof Uint8Array ? body as BodyInit : JSON.stringify(body) }) });
+const context = (one: string) => ({ params: Promise.resolve({ id: one }) });
+const sync = async (session: string, body: object = {}) => mac(request(session, "/mac", "POST", { generation: GENERATION, ...body }));
+const see = async (session: string, since = 0) => (await read(request(session, `?since=${since}`))).json();
+const send = (session: string, one: string, generation = GENERATION) => ask(request(session, "/commands", "POST", { id: one, generation, data: "c2VhbGVk" }));
+
+beforeEach(async () => {
+  process.env.SITE_ACCESS_SECRET = SECRET;
+  accounts = memoryAccountStore();
+  setAccountStoreForTests(accounts);
+  setPhoneLinkStoreForTests(memoryPhoneLinkStore());
+  owner = await cookie("admin", "avery");
+  other = await cookie("admin", "olive");
+  worker = await cookie("employee", "emery");
+});
+
+test("only a named admin gets in, never an employee, the site password or a stranger", async () => {
+  await sync(owner, { fresh: true, items: [{ id: id(1), data: "QUJD" }] });
+  const shared = `${SITE_ACCESS_COOKIE}=${await createAccessToken(SECRET)}`;
+  for (const session of [worker, shared, ""]) {
+    assert.equal((await read(request(session))).status, 403);
+    assert.equal((await sync(session)).status, 403);
+    assert.equal((await send(session, id(9))).status, 403);
+    assert.equal((await disconnect(request(session, "", "DELETE"))).status, 403);
+    assert.equal((await readFile(request(session, `/files/${id(1)}`), context(id(1)))).status, 403);
+    assert.equal((await saveFile(request(session, `/files/${id(1)}`, "PUT", new Uint8Array([1])), context(id(1)))).status, 403);
+    assert.equal((await cancel(request(session, `/commands/${id(1)}`, "DELETE"), context(id(1)))).status, 403);
+  }
+  assert.equal(canOpen({ kind: "shared" }, "/api/phone-link/mac", "POST"), false);
+});
+
+test("an admin never sees another admin's mail or requests", async () => {
+  await sync(owner, { fresh: true, items: [{ id: id(1), data: "QUJD" }] });
+  await saveFile(request(owner, `/files/${id(1)}`, "PUT", new Uint8Array([1, 2])), context(id(1)));
+  await send(owner, id(5));
+  assert.deepEqual((await see(other)).items, []);
+  assert.equal((await readFile(request(other, `/files/${id(1)}`), context(id(1)))).status, 404);
+  const theirs = await (await sync(other, { fresh: true })).json();
+  assert.deepEqual(theirs.commands, []);
+  assert.equal((await (await cancel(request(other, `/commands/${id(5)}`, "DELETE"), context(id(5)))).json()).ok, false);
+  await disconnect(request(other, "", "DELETE"));
+  assert.equal((await see(owner)).items.length, 1);
+});
+
+test("a phone gets only what changed since it last looked", async () => {
+  await sync(owner, { fresh: true, items: [{ id: id(1), data: "QUJD" }, { id: id(2), data: "REVG" }] });
+  const first = await see(owner);
+  assert.equal(first.items.length, 2);
+  await sync(owner, { items: [{ id: id(2), data: null }] });
+  const next = await see(owner, first.rev);
+  assert.deepEqual(next.items.map((item: { id: string; data: string | null }) => [item.id, item.data]), [[id(2), null]]);
+  assert.deepEqual((await see(owner, next.rev)).items, []);
+});
+
+test("the Mac gets each request once, even when two ask at the same moment", async () => {
+  await sync(owner, { fresh: true });
+  assert.equal((await send(owner, id(5))).status, 201);
+  assert.equal((await send(owner, id(5))).status, 201);
+  const answers = await Promise.all([sync(owner), sync(owner), sync(owner)]);
+  const taken = (await Promise.all(answers.map((one) => one.json()))).flatMap((one) => one.commands);
+  assert.equal(taken.length, 1);
+  assert.equal((await send(owner, id(5))).status, 201);
+  assert.deepEqual((await (await sync(owner)).json()).commands, []);
+  assert.equal((await see(owner)).commands[0].state, "taken");
+  await sync(owner, { results: [{ id: id(5), data: "T0s=" }] });
+  const [done] = (await see(owner)).commands;
+  assert.deepEqual([done.state, done.result], ["done", "T0s="]);
+  assert.equal("data" in done, false);
+});
+
+test("a request can be taken back until the Mac has it", async () => {
+  await sync(owner, { fresh: true });
+  await send(owner, id(5));
+  await send(owner, id(6));
+  assert.equal((await (await cancel(request(owner, `/commands/${id(5)}`, "DELETE"), context(id(5)))).json()).ok, true);
+  assert.deepEqual((await (await sync(owner)).json()).commands.map((one: { id: string }) => one.id), [id(6)]);
+  assert.equal((await (await cancel(request(owner, `/commands/${id(6)}`, "DELETE"), context(id(6)))).json()).ok, false);
+});
+
+test("connecting again removes the old copy, and an old phone or Mac is refused", async () => {
+  await sync(owner, { fresh: true, items: [{ id: id(1), data: "QUJD" }] });
+  await send(owner, id(5));
+  const next = "b".repeat(32);
+  assert.equal((await sync(owner, { generation: next })).status, 409);
+  assert.equal((await sync(owner, { generation: next, fresh: true })).status, 200);
+  const now = await see(owner);
+  assert.deepEqual([now.generation, now.items.length, now.commands.length], [next, 0, 0]);
+  assert.equal((await send(owner, id(7))).status, 400);
+  assert.equal((await sync(owner)).status, 409);
+  await disconnect(request(owner, "", "DELETE"));
+  assert.equal((await see(owner)).generation, null);
+});
+
+test("files come back the same, and bad or oversized input is refused", async () => {
+  await sync(owner, { fresh: true });
+  const bytes = new Uint8Array([0, 255, 7, 128]);
+  assert.equal((await saveFile(request(owner, `/files/${id(1)}`, "PUT", bytes), context(id(1)))).status, 200);
+  assert.equal((await (await readFile(request(owner, `/files/${id(1)}`), context(id(1)))).json()).data, Buffer.from(bytes).toString("base64"));
+  await sync(owner, { dropFiles: [id(1)] });
+  assert.equal((await readFile(request(owner, `/files/${id(1)}`), context(id(1)))).status, 404);
+  assert.equal((await sync(owner, { items: [{ id: "Jane Customer", data: "QUJD" }] })).status, 400);
+  assert.equal((await sync(owner, { items: [{ id: id(1), data: "Hello Jane!" }] })).status, 400);
+  assert.equal((await send(owner, "../x")).status, 400);
+  assert.equal((await ask(request(owner, "/commands", "POST", { id: id(3), generation: GENERATION, data: "A".repeat(PHONE_LINK_LIMITS.maxCommandLength + 5000) }))).status, 413);
+});
+
+test("finished requests are cleared after a while, and the check-in isn't saved on every sync", async () => {
+  const store = phoneLinkStore();
+  const at = (ms: number) => new Date(Date.parse("2026-12-23T20:00:00Z") + ms);
+  await syncMac(store, "me", { generation: GENERATION, fresh: true }, at(0));
+  await syncMac(store, "me", { generation: GENERATION }, at(1_000));
+  assert.equal((await store.meta("me"))?.macSeenAt, at(0).toISOString());
+  await store.addCommand("me", { id: id(1), generation: GENERATION, data: "QQ==", state: "done", at: at(0).toISOString(), stateAt: at(0).toISOString(), result: null });
+  await syncMac(store, "me", { generation: GENERATION }, at(PHONE_LINK_LIMITS.keepResultsMs + 1_000));
+  assert.deepEqual(await store.commands("me", 10), []);
+});

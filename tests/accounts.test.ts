@@ -100,7 +100,8 @@ test("each area opens its own page and removing it closes the page", () => {
 test("every page and API is either in the access list or known to be admin-only", () => {
   // A new route fails here until someone decides who may open it.
   const ADMIN_ONLY = new Set(["/accounts", "/api/accounts", "/api/accounts/x", "/badge-combine-preview", "/codebase-map",
-    "/orders-redesign-preview", "/size-color-preview"]);
+    "/orders-redesign-preview", "/size-color-preview", "/api/phone-link", "/api/phone-link/mac", "/api/phone-link/commands",
+    "/api/phone-link/commands/x", "/api/phone-link/files/x"]);
   const OUTSIDE_ACCOUNTS = new Set(["/", "/access", "/api/site-access", "/api/version", "/api/heartbeat", "/api/webhooks/easypost",
     "/api/backlog-snapshots/cron", "/api/debt-snapshots/cron", "/api/health-snapshots/cron", "/api/stats/delivery-briefing/cron"]);
   const routes = readdirSync("app", { recursive: true, encoding: "utf8" })
