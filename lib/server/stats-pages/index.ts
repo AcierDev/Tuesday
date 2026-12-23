@@ -74,8 +74,8 @@ const WORKING_DAYS_PER_WEEK = 4; // The planner's Monday to Thursday week.
 const ITEM_VELOCITY_STEP = 0.5, SQUARE_VELOCITY_STEP = 5, BACKLOG_VELOCITY_STEP = 10;
 const TOP_DAYS_LIMIT = 10, TOP_BACKLOG_LIMIT = 25, STALE_DAYS = 7, GOALS_DAYS = 30, DAYS_PER_WEEK = 7, YEAR_DAYS = 365;
 const TRANSIT_FAST_DAYS = 3, TRANSIT_SLOW_DAYS = 7, PATTERN_STRONG = 80, PATTERN_FAIR = 40;
-// Long lists stop here so the whole set of pages stays quick to load.
-const TABLE_LIMIT = 200, GLUED_DAY_LIMIT = 60;
+// Far past what the shop has, so lists are whole like the website's. It only stops a runaway answer.
+const TABLE_LIMIT = 2000, GLUED_DAY_LIMIT = 400;
 const BACKLOG_STATUSES = [ItemStatus.New, ItemStatus.OnDeck, ItemStatus.Wip];
 const DEFAULT_GOALS = { weeklyThroughput: 50, onTimePct: 95, maxLeadDays: 14 };
 

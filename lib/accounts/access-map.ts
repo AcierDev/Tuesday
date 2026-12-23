@@ -18,7 +18,7 @@ export const AREAS = [
   { id: "ask", label: "Ask Dashboard", detail: "Searches all orders and customer messages", employeeDefault: false, home: null },
   { id: "deleted", label: "Deleted orders page", detail: "Look up and restore deleted orders", employeeDefault: false, home: "/deleted" },
   { id: "buy-labels", label: "Buy and cancel labels directly", detail: "Buys with FedEx without the Shipping chat", employeeDefault: false, home: null },
-  { id: "settings", label: "Shipping and Etsy settings", detail: "Changes settings for everyone", employeeDefault: false, home: null },
+  { id: "settings", label: "Shipping and Etsy settings", detail: "Changes settings for everyone", employeeDefault: false, home: "/settings" },
 ] as const;
 
 export type Area = (typeof AREAS)[number]["id"];
@@ -107,6 +107,7 @@ const RULES: readonly Rule[] = [
   { path: "/api/ask-tuesday", allow: ["ask"] },
   { path: "/deleted", exact: true, allow: ["deleted"] },
   { path: "/api/etsy", allow: ["settings"] },
+  { path: "/settings", exact: true, allow: ["settings"] },
 ];
 
 // Never the site password: these need a named person. Employees still need a rule above.
