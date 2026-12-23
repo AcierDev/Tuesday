@@ -63,5 +63,6 @@ export async function middleware(request: NextRequest) {
 export const config = {
   // Account lookups use the MongoDB driver, which needs Node.js.
   runtime: "nodejs",
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg).*)"],
+  // Browsers read the app manifest and its icons without the sign-in cookie.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest$|app-icon/).*)"],
 };

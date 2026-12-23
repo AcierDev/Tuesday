@@ -16,7 +16,7 @@ import { cachedAccountLookup, createAccountToken, resolveViewer } from "../lib/a
 import { readSharedConversation } from "../lib/accounts/shared-conversations";
 import { memoryAccountStore, setAccountStoreForTests, type AccountStore } from "../lib/accounts/store";
 import { createAccessToken, SITE_ACCESS_COOKIE } from "../lib/site-access";
-import { middleware } from "../middleware";
+import { config as middlewareConfig, middleware } from "../middleware";
 
 const ORIGIN = "http://localhost:3000";
 const SECRET = "accounts-test-signing-secret";
@@ -242,4 +242,10 @@ test("only an admin shares conversations, and only known fields are kept", async
   for (const bad of [{ ...input, id: "../x" }, { ...input, messages: [] }, { ...input, messages: [{ from: "someone", text: "x" }] }, { ...input, customer: "" }]) {
     assert.throws(() => readSharedConversation(bad, "Avery"));
   }
+});
+
+test("only the app manifest and icons skip the sign-in check", () => {
+  const checked = (path: string) => new RegExp(`^${middlewareConfig.matcher[0]}$`).test(path);
+  for (const path of ["/manifest.webmanifest", "/app-icon/192.png", "/app-icon/512.png"]) assert.equal(checked(path), false, path);
+  for (const path of ["/", "/orders", "/api/items", "/api/accounts", "/manifest", "/app-iconx", "/images/hanging-examples.png"]) assert.equal(checked(path), true, path);
 });
