@@ -18,7 +18,7 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Tuesday",
+  title: "Everwood Dashboard",
   description: "Replacing Monday",
 };
 

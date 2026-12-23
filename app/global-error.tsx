@@ -35,7 +35,7 @@ export default function GlobalError({
           textAlign: "center",
         }}
       >
-        <h2 style={{ margin: 0, fontSize: "18px" }}>Tuesday hit an error.</h2>
+        <h2 style={{ margin: 0, fontSize: "18px" }}>The dashboard hit an error.</h2>
         <p style={{ margin: 0, fontSize: "14px", color: "rgb(156 163 175)" }}>
           The error was reported. Try again, or reload the page.
         </p>

@@ -7,15 +7,16 @@ import { NO_ACCESS_PATH } from "../app-boot";
 export const AREAS = [
   { id: "orders", label: "Orders", detail: "See, add and edit orders", employeeDefault: true, home: "/orders" },
   { id: "shipping", label: "Shipping labels", detail: "View, upload and print labels, quick labels", employeeDefault: true, home: "/quick-label" },
+  { id: "request-labels", label: "Buy label button", detail: "Asks your Shipping chat to buy a label, with instructions", employeeDefault: true, home: null },
   { id: "planner", label: "Planner", detail: "Weekly production plan", employeeDefault: true, home: "/production-planning" },
   { id: "calendar", label: "Company calendar", detail: "Closures and calendar notes", employeeDefault: true, home: "/calendar" },
   { id: "tools", label: "Shop tools", detail: "Print sheets, setup utility, calculator", employeeDefault: true, home: "/print" },
   { id: "shared", label: "Shared conversations", detail: "Only conversations an admin has shared", employeeDefault: true, home: "/shared" },
   { id: "stats", label: "Statistics", detail: "Reports, records and the morning briefing", employeeDefault: false, home: "/stats" },
   { id: "messages", label: "Messages queue", detail: "The full customer message queue", employeeDefault: false, home: "/messages" },
-  { id: "ask", label: "Ask Tuesday", detail: "Searches all orders and customer messages", employeeDefault: false, home: null },
+  { id: "ask", label: "Ask Dashboard", detail: "Searches all orders and customer messages", employeeDefault: false, home: null },
   { id: "deleted", label: "Deleted orders page", detail: "Look up and restore deleted orders", employeeDefault: false, home: "/deleted" },
-  { id: "buy-labels", label: "Buy and cancel labels", detail: "Spends money with FedEx", employeeDefault: false, home: null },
+  { id: "buy-labels", label: "Buy and cancel labels directly", detail: "Buys with FedEx without the Shipping chat", employeeDefault: false, home: null },
   { id: "settings", label: "Shipping and Etsy settings", detail: "Changes settings for everyone", employeeDefault: false, home: null },
 ] as const;
 
@@ -73,6 +74,7 @@ const RULES: readonly Rule[] = [
   { path: "/api/calendar", methods: READ, allow: ["calendar", "planner"] },
   { path: "/api/calendar", allow: ["calendar"] },
 
+  { path: "/api/label-requests", allow: ["request-labels"] },
   { path: "/api/shipping/fedex-pickup-status", exact: true, allow: ["orders", "shipping"] },
   { path: "/api/shipping/fedex", allow: ["buy-labels"] },
   { path: "/api/shipping/labels", methods: READ, allow: ["orders", "shipping"] },
@@ -104,10 +106,11 @@ const RULES: readonly Rule[] = [
   { path: "/api/etsy", allow: ["settings"] },
 ];
 
-// Only a signed-in admin account, never the site password.
-const ADMIN_ACCOUNT_RULES: readonly Pick<Rule, "path" | "methods">[] = [
+// Never the site password: these need a named person. Employees still need a rule above.
+const NAMED_PERSON_RULES: readonly Pick<Rule, "path" | "methods">[] = [
   { path: ACCOUNTS_PATH },
   { path: "/api/accounts" },
+  { path: "/api/label-requests" },
   { path: "/api/shared-conversations", methods: ["POST", "PUT", "PATCH", "DELETE"] },
 ];
 
@@ -131,7 +134,7 @@ export function canOpen(viewer: Viewer, rawPath: string, method = "GET"): boolea
   if (viewer.kind === "account" && viewer.role === "admin") return true;
   const path = cleanPath(rawPath);
   if (viewer.kind === "shared") {
-    return path !== null && !ADMIN_ACCOUNT_RULES.some((rule) => matches(rule, method, path));
+    return path !== null && !NAMED_PERSON_RULES.some((rule) => matches(rule, method, path));
   }
   if (path === null) return false;
   const areas = new Set<Area>(viewer.areas);

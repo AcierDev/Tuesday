@@ -141,7 +141,7 @@ export function AskTuesday() {
   return (
     <div className="pointer-events-none fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-3 z-[60] flex flex-col items-end gap-3 lg:bottom-6 lg:right-6">
       {isOpen && (
-        <section id={popupId} role="region" aria-label="Ask Tuesday"
+        <section id={popupId} role="region" aria-label="Ask Dashboard"
           onKeyDown={(event) => {
             if (event.key === "Escape") {
               event.preventDefault();
@@ -153,10 +153,10 @@ export function AskTuesday() {
           className="pointer-events-auto flex min-h-0 flex-col overflow-hidden rounded-2xl border border-white/15 bg-slate-950/95 shadow-2xl shadow-black/60 backdrop-blur-xl">
           <header className="flex shrink-0 items-start justify-between gap-3 border-b border-white/10 px-4 py-3">
             <div>
-              <h2 className="text-base font-semibold text-slate-100">Ask Tuesday</h2>
+              <h2 className="text-base font-semibold text-slate-100">Ask Dashboard</h2>
               <p className="mt-0.5 text-xs text-slate-400">Orders and saved Etsy reviews</p>
             </div>
-            <button type="button" aria-label="Close Ask Tuesday" onClick={closePopup}
+            <button type="button" aria-label="Close Ask Dashboard" onClick={closePopup}
               className="rounded-lg px-2 py-1 text-xl leading-none text-slate-400 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300">×</button>
           </header>
           <div role="group" aria-label="Tuesday view" className="flex shrink-0 gap-2 border-b border-white/10 px-4 py-2">
@@ -215,10 +215,10 @@ export function AskTuesday() {
           </form>}
         </section>
       )}
-      <button ref={triggerRef} type="button" aria-label={isOpen ? "Hide Ask Tuesday" : "Open Ask Tuesday"}
+      <button ref={triggerRef} type="button" aria-label={isOpen ? "Hide Ask Dashboard" : "Open Ask Dashboard"}
         aria-expanded={isOpen} aria-controls={popupId} onClick={() => { if (isOpen) closePopup(); else setIsOpen(true); }}
         className="pointer-events-auto rounded-full border border-sky-200/25 bg-slate-950/95 px-4 py-3 text-sm font-medium text-sky-100 shadow-lg shadow-black/40 backdrop-blur-md hover:bg-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300">
-        Ask Tuesday
+        Ask Dashboard
         <span aria-label="Automatic check status" title={scanDescription}
           className={`ml-2 inline-flex min-w-[1.5rem] justify-center rounded-full px-1.5 py-0.5 text-xs ${scanUnknown || scan.response?.status === "partial" || monitorStale ? "bg-amber-300/15 text-amber-100" : "bg-sky-300/15 text-sky-100"}`}>{scanBadge}</span>
       </button>

@@ -19,3 +19,11 @@ Revert the merge. The old site password works again; saved accounts are ignored.
 ## Install as an app
 
 `app/manifest.ts` lets browsers install Tuesday on Mac and Windows. In Chrome or Edge, use the install button in the address bar. In Safari, use **File → Add to Dock**. Installed copies load the live site, so a deploy reaches them the next time they open.
+
+## Buy label button
+
+Anyone with **Buy label button** turned on can ask for an order's label from its Shipping Labels window. The request waits in `label-requests-<mode>`. The admin's Mac takes it and passes it to the owner's Shipping chat, which buys the label. This server never buys it.
+
+- One open request per order. An order that already has a label can't be requested.
+- A request is sent once. If the Mac stops midway it stays "Sending", and an admin clears it after checking the chat.
+- Closed requests stay in the collection as the record of who asked.

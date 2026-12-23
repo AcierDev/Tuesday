@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { CompanyCalendar } from "@/components/company-calendar/CompanyCalendar";
 
 export const metadata: Metadata = {
-  title: "Company Calendar | Tuesday",
+  title: "Company Calendar | Dashboard",
   description: "Everwood's holiday closures and work cutoffs in Henderson, Nevada.",
 };
 

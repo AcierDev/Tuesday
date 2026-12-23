@@ -108,7 +108,7 @@ function safeSource(value: unknown): SourceReference | null {
     const domain = ALLOWED_SOURCE_DOMAINS.find(candidate => host === candidate || host.endsWith(`.${candidate}`));
     if (url.protocol !== "https:" || url.username || url.password || url.port || !domain) return null;
     const label = domain === "etsy.com" ? (url.pathname.startsWith("/messages") ? "Etsy conversation" : "Etsy order")
-      : domain === "everwoodpanel.com" ? "Tuesday orders"
+      : domain === "everwoodpanel.com" ? "Dashboard orders"
       : domain === "fedex.com" ? "FedEx tracking" : domain === "ups.com" ? "UPS tracking" : "USPS tracking";
     return { label, href: url.href };
   } catch { return null; }

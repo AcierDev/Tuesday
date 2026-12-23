@@ -52,7 +52,7 @@ export default function AccessPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-gray-950 px-4 text-gray-100">
       <form onSubmit={submit} className="w-full max-w-sm rounded-2xl border border-gray-700 bg-gray-900 p-8 shadow-xl">
-        <h1 className="text-2xl font-semibold">Tuesday</h1>
+        <h1 className="text-2xl font-semibold">Everwood Dashboard</h1>
         <p className="mt-2 text-sm text-gray-400">Sign in once on this browser.</p>
         <label htmlFor="site-username" className="mt-7 block text-sm font-medium">Username</label>
         <input id="site-username" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus value={username} onChange={(event) => setUsername(event.target.value)} className="mt-2 w-full rounded-lg border border-gray-600 bg-gray-800 px-3 py-2 outline-none focus:border-sky-400" />

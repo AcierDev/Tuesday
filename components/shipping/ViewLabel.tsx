@@ -31,6 +31,7 @@ import { TrackingInfo, FileProgress } from "@/types/shipping";
 import { cn } from "@/utils/functions";
 import { useCan } from "@/stores/useViewerStore";
 import { FedExBuyLabelDialog } from "./FedExBuyLabelDialog";
+import { RequestLabelDialog } from "./RequestLabelDialog";
 import { PurchasedLabelsPanel } from "./PurchasedLabelsPanel";
 import { useLabelUpload } from "@/hooks/useLabelUpload";
 import { CombinedLabelPreview } from "./CombinedLabelPreview";
@@ -502,6 +503,7 @@ export function ViewLabel({
             onChange={setActiveTab}
             disabledValues={pdfExists ? [] : ["view"]}
           />
+          <RequestLabelDialog orderId={orderId} customer={item?.customerName} hasLabel={pdfExists} />
           {item && canBuyLabels && <FedExBuyLabelDialog item={item} />}
         </div>
       </div>

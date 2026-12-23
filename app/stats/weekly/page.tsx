@@ -128,7 +128,7 @@ export default function WeeklyReportPage() {
         <label className="text-sm">Read token <input aria-label="Read token" type="password" autoComplete="off" value={readToken} onChange={(event) => setReadToken(event.target.value)} className="mt-1 block rounded bg-slate-900 p-2" /></label>
         <button type="button" onClick={loadReport} disabled={loading} className="rounded bg-fuchsia-600 px-4 py-2 text-sm font-semibold disabled:opacity-50">{loading ? "Loading…" : "Load report"}</button>
       </div>
-      <p className="text-xs text-slate-400">Tokens stay in this page’s memory and are sent only to Tuesday’s reporting API. Set REPORTING_READ_TOKEN and REPORTING_WRITE_TOKEN on the server.</p>
+      <p className="text-xs text-slate-400">Tokens stay in this page’s memory and are sent only to the dashboard’s reporting API. Set REPORTING_READ_TOKEN and REPORTING_WRITE_TOKEN on the server.</p>
       {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
     </section>
 
@@ -145,7 +145,7 @@ export default function WeeklyReportPage() {
         <p className="mt-4 text-sm text-slate-300">Lead time: median {number(c.fulfillment.leadTimeDays.median)} days, P90 {number(c.fulfillment.leadTimeDays.p90)} days across {c.fulfillment.leadTimeDays.count} completed items.</p>
         <p className="mt-1 text-sm text-slate-300">Original promise: {c.fulfillment.onTimeOriginalPromise} on time, {c.fulfillment.lateOriginalPromise} late, {c.fulfillment.unknownOriginalPromise} unknown; {c.fulfillment.promiseExtensions} promises extended before completion.</p>
         <p className="mt-1 text-sm text-slate-300">Completed by linked sales channel: Etsy {c.fulfillment.completedBySalesChannel.etsy}, Shopify {c.fulfillment.completedBySalesChannel.shopify}, other {c.fulfillment.completedBySalesChannel.other}, unknown {c.fulfillment.completedBySalesChannel.unknown}.</p>
-        <p className="mt-1 text-sm text-slate-300">Tuesday snapshots: backlog {number(c.datedSnapshots.backlog?.squares)} squares vs {number(p.datedSnapshots.backlog?.squares)} prior; health score {number(c.datedSnapshots.health?.score)} vs {number(p.datedSnapshots.health?.score)}. Snapshot times may precede midnight.</p>
+        <p className="mt-1 text-sm text-slate-300">Dashboard snapshots: backlog {number(c.datedSnapshots.backlog?.squares)} squares vs {number(p.datedSnapshots.backlog?.squares)} prior; health score {number(c.datedSnapshots.health?.score)} vs {number(p.datedSnapshots.health?.score)}. Snapshot times may precede midnight.</p>
       </section>
 
       <section className="glass-surface rounded-2xl p-5 overflow-x-auto">

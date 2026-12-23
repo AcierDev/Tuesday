@@ -6,8 +6,8 @@ const BACKGROUND = "#111827";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "Everwood Tuesday",
-    short_name: "Tuesday",
+    name: "Everwood Dashboard",
+    short_name: "Dashboard",
     start_url: "/",
     scope: "/",
     display: "standalone",

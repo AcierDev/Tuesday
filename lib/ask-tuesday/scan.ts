@@ -39,7 +39,7 @@ export function scanTuesdaySnapshot(snapshot: TuesdaySnapshot, now: string): Tue
       facts: [order.design && `Design: ${order.design}`, order.size && `Size: ${order.size}`,
         order.notes && `Saved notes: ${order.notes}`, order.labels && `Saved labels: ${order.labels}`,
       ].filter((value): value is string => typeof value === "string" && !!value).map(boundedText),
-      sources: [{label: `Tuesday order ${order.id}`, href: "/orders"}], orderId: order.id,
+      sources: [{label: `Dashboard order ${order.id}`, href: "/orders"}], orderId: order.id,
       observedAt: snapshot.ordersCheckedAt, observedPrecision: "time",
       uncertainty: [DEADLINE_LIMIT, "Saved fields alone do not establish the latest buyer agreement.",
         ...(order.onHold ? ["On hold; routine deadline alerts are suppressed."] : [])],

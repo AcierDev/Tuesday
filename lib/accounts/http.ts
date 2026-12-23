@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isAdmin } from "./access-map";
+import { isAdmin, type Viewer } from "./access-map";
 import { AccountInputError } from "./admin";
 import { viewerFromRequest } from "./session";
 
@@ -8,11 +8,19 @@ export const NO_STORE = { "Cache-Control": "no-store" } as const;
 
 export const fail = (error: string, status: number) => NextResponse.json({ error }, { status, headers: NO_STORE });
 
+type Person = Extract<Viewer, { kind: "account" }>;
+
 /** Runs an admin-only action; the middleware has already checked, this checks again. */
-export async function asAdmin(request: Request, action: () => Promise<Response>): Promise<Response> {
+export const asAdmin = (request: Request, action: () => Promise<Response>) =>
+  asPerson(request, action, isAdmin, "Only an admin account can do this.");
+
+/** Runs an action that needs a named person, never the shared site password. */
+export async function asPerson(request: Request, action: (viewer: Person) => Promise<Response>,
+  allowed: (viewer: Viewer) => boolean = () => true, refusal = "Sign in with your own username first."): Promise<Response> {
   try {
-    if (!isAdmin(await viewerFromRequest(request))) return fail("Only an admin account can do this.", HTTP.forbidden);
-    return await action();
+    const viewer = await viewerFromRequest(request);
+    if (viewer?.kind !== "account" || !allowed(viewer)) return fail(refusal, HTTP.forbidden);
+    return await action(viewer);
   } catch (error) {
     if (error instanceof AccountInputError) return fail(error.message, HTTP.badRequest);
     if (error instanceof SyntaxError) return fail("Invalid request.", HTTP.badRequest);

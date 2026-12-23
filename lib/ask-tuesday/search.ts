@@ -85,7 +85,7 @@ function orderResult(order: AskOrder, snapshot: TuesdaySnapshot, today: string, 
       order.notes && `Saved notes: ${text(order.notes)}`, order.labels && `Saved labels: ${text(order.labels)}`,
       order.tags?.hasCustomerMessage && "Customer-message indicator is set; the message text is not stored on this order.",
     ].filter((fact): fact is string => typeof fact === "string" && !!fact),
-    sources: [{label: `Tuesday order ${order.id}`, href: "/orders"}], orderId: order.id,
+    sources: [{label: `Dashboard order ${order.id}`, href: "/orders"}], orderId: order.id,
     observedAt: snapshot.ordersCheckedAt, observedPrecision: "time",
     uncertainty: ["Saved order fields do not prove the latest Etsy agreement.", ...(order.onHold ? ["On hold; the due date is paused, not an arrival promise."] : [])],
   };
@@ -159,7 +159,7 @@ export function searchTuesdayRecords(request: AskTuesdayRequest, snapshot: Tuesd
       if (!textMatches([activity.itemId, activity.metadata?.customerName, ...facts].join(" "), plan.terms)) continue;
       if (/\bframed\b/i.test(activity.metadata?.design ?? "")) continue;
       results.push({kind: "activity", key: `activity:${activity.id}`, title: activity.metadata?.customerName ?? activity.itemId,
-        detail: `Recorded ${activity.type}`, facts, sources: [{label: "Tuesday activity log", href: "/stats/activity"}],
+        detail: `Recorded ${activity.type}`, facts, sources: [{label: "Dashboard activity log", href: "/stats/activity"}],
         orderId: activity.itemId, observedAt: new Date(activity.timestamp).toISOString(), observedPrecision: "time",
         uncertainty: ["A recorded change alone does not establish unusual activity or a customer agreement."],
       });

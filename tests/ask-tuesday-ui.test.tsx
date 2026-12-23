@@ -131,7 +131,7 @@ function renderPopup() {
     createNodeMock: (element) => ({
       focus: () => {
         if (element.type === "textarea") inputFocusCount += 1;
-        if (element.type === "button" && element.props["aria-label"] === "Open Ask Tuesday") triggerFocusCount += 1;
+        if (element.type === "button" && element.props["aria-label"] === "Open Ask Dashboard") triggerFocusCount += 1;
       },
       scrollIntoView: () => undefined,
     }),
@@ -139,7 +139,7 @@ function renderPopup() {
 }
 
 function open(renderer: ReactTestRenderer) {
-  act(() => renderer.root.findByProps({ "aria-label": "Open Ask Tuesday" }).props.onClick());
+  act(() => renderer.root.findByProps({ "aria-label": "Open Ask Dashboard" }).props.onClick());
 }
 
 async function submit(renderer: ReactTestRenderer, question: string) {
@@ -185,7 +185,7 @@ test("automatic checks update the closed badge without opening the popup or subm
     open(renderer!);
     assert.equal(inputFocusCount, 0);
     assert.equal(renderer!.root.findAllByType("form").length, 0);
-    const region = renderer!.root.findByProps({ role: "region", "aria-label": "Ask Tuesday" });
+    const region = renderer!.root.findByProps({ role: "region", "aria-label": "Ask Dashboard" });
     assert.equal(region.props["aria-modal"], undefined);
     assert.match(visibleText(renderer!), /Orders and saved Etsy reviews/);
     assert.ok(renderer!.root.findByProps({ "aria-label": "Automatic issues" }));

@@ -44,6 +44,7 @@ async function main() {
   const { accountStore } = await import("@/lib/accounts/store");
   const store = accountStore();
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
+  prompt.on("SIGINT", () => process.exit(1));
   const name = await prompt.question("Name: ");
   const username = await prompt.question("Username: ");
   prompt.close();

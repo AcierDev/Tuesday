@@ -51,6 +51,6 @@ export async function handleAskTuesday(request: Request, dependencies: Dependenc
     const snapshot = await dependencies.load(question);
     return reply(searchTuesdayRecords(question, snapshot, dependencies.now()), ASK_TUESDAY_HTTP.ok);
   } catch {
-    return reply({error: "Tuesday records could not be checked. Try again."}, ASK_TUESDAY_HTTP.failure);
+    return reply({error: "Dashboard records could not be checked. Try again."}, ASK_TUESDAY_HTTP.failure);
   }
 }
