@@ -77,8 +77,8 @@ function ScanPolling({ onState }: { onState: (scan: ScanState) => void }) {
   return null;
 }
 
-export function TuesdayScanProvider({ children }: { children: React.ReactNode }) {
-  const scanReady = useAfterBoardBoot();
+export function TuesdayScanProvider({ children, enabled = true }: { children: React.ReactNode; enabled?: boolean }) {
+  const scanReady = useAfterBoardBoot() && enabled;
   const [polledScan, setPolledScan] = useState<ScanState>(QUEUED_SCAN);
   const items = useOrderStore((state) => state.items) ?? EMPTY_ITEMS;
   const doneItems = useOrderStore((state) => state.doneItems) ?? EMPTY_ITEMS;

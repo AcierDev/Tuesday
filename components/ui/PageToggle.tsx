@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
+import { useCan } from "@/stores/useViewerStore";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 const PAGE_TOGGLE_VALUES = ["orders", "planner"] as const;
@@ -40,9 +41,13 @@ export function PageToggle({ currentPage }: PageToggleProps) {
   const [activeValue, setActiveValue] = useState<PageToggleValue>(currentPage);
   const [squishTick, setSquishTick] = useState(0);
   const [, startTransition] = useTransition();
+  const canOpenOrders = useCan("orders");
+  const canOpenPlanner = useCan("planner");
+  const canOpenBoth = canOpenOrders && canOpenPlanner;
   const navigateTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    if (!canOpenBoth) return;
     const other: PageToggleValue =
       currentPage === "orders" ? "planner" : "orders";
     const handle = window.setTimeout(() => {
@@ -54,7 +59,7 @@ export function PageToggle({ currentPage }: PageToggleProps) {
       }
     }, PREWARM_DELAY_MS);
     return () => window.clearTimeout(handle);
-  }, [currentPage, router]);
+  }, [canOpenBoth, currentPage, router]);
 
   useEffect(() => {
     return () => {
@@ -63,6 +68,9 @@ export function PageToggle({ currentPage }: PageToggleProps) {
       }
     };
   }, []);
+
+  // With only one of the two pages there is nothing to switch to.
+  if (!canOpenBoth) return null;
 
   const activeIndex = PAGE_TOGGLE_VALUES.indexOf(activeValue);
 

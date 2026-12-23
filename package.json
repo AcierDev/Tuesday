@@ -16,6 +16,7 @@
     "test:file": "node --import tsx --test --test-timeout=$npm_package_config_test_timeout_ms",
     "typecheck": "tsc --noEmit",
     "process-labels": "tsx scripts/process-existing-labels.ts",
+    "create-admin": "tsx scripts/create-admin.ts",
     "backfill-debt": "tsx scripts/backfillDebtSnapshots.ts",
     "backfill-backlog": "tsx scripts/backfillBacklogSnapshots.ts"
   },

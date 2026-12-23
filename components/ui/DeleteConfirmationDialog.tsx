@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AreaLink } from "@/components/ui/AreaLink";
 import React from "react";
 
 import {
@@ -34,12 +34,13 @@ export const DeleteConfirmationDialog = ({
           <AlertDialogTitle>Move to deleted?</AlertDialogTitle>
           <AlertDialogDescription>
             "{itemName}" will be moved to the{" "}
-            <Link
+            <AreaLink
+              area="deleted"
               href="/deleted"
               className="font-medium underline underline-offset-2 hover:opacity-80"
             >
               deleted orders page
-            </Link>
+            </AreaLink>
             . You can restore it from there anytime.
           </AlertDialogDescription>
         </AlertDialogHeader>

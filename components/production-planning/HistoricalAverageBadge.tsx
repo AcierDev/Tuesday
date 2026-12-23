@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import Link from "next/link";
+import { AreaLink } from "@/components/ui/AreaLink";
 
 import {
   RECENCY_WEIGHTED_FORECAST,
@@ -31,7 +31,8 @@ export function HistoricalAverageBadge() {
     : "Loading recent squares/day…";
 
   return (
-    <Link
+    <AreaLink
+      area="stats"
       href="/stats/glued"
       title={tooltip}
       className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-emerald-500/25 hover:bg-emerald-500/40 dark:bg-emerald-500/20 dark:hover:bg-emerald-500/30 ring-1 ring-inset ring-emerald-500/40 dark:ring-emerald-400/30 backdrop-blur-sm shadow-sm shadow-emerald-500/15 text-emerald-800 dark:text-white text-sm font-semibold tabular-nums transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md hover:shadow-emerald-500/25 active:translate-y-0"
@@ -42,6 +43,6 @@ export function HistoricalAverageBadge() {
       <span className="text-emerald-800/75 dark:text-white/75 font-normal">
         sq/day · {RECENCY_WEIGHTED_FORECAST.lookbackDays}d
       </span>
-    </Link>
+    </AreaLink>
   );
 }

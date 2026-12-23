@@ -11,6 +11,7 @@ import {
 import { TrackingHistory } from "../shipping/TrackingHistory";
 import { Item } from "@/typings/types";
 import { useShippingStore } from "@/stores/useShippingStore";
+import { useCan } from "@/stores/useViewerStore";
 import { FedExBuyLabelDialog } from "../shipping/FedExBuyLabelDialog";
 
 interface ShippingCellProps {
@@ -18,6 +19,7 @@ interface ShippingCellProps {
 }
 
 export function ShippingCell({ item }: ShippingCellProps) {
+  const canBuyLabels = useCan("buy-labels");
   const [isOpen, setIsOpen] = useState(false);
   const { trackingInfo } = useTrackingStore();
   const hasLabel = useShippingStore((state) => state.hasLabel(item.id));
@@ -45,7 +47,7 @@ export function ShippingCell({ item }: ShippingCellProps) {
             </div>
           </Button>
         ) : (
-          <FedExBuyLabelDialog item={item} />
+          canBuyLabels && <FedExBuyLabelDialog item={item} />
         )}
       </div>
 

@@ -6,6 +6,9 @@ import { createAccessToken, SITE_ACCESS_COOKIE } from "./site-access";
 import { POST } from "../app/api/site-access/route";
 import { SITE_ACCESS_MAX_FAILURES_PER_CLIENT } from "./site-access-rate-limit";
 import { DEFAULT_SITE_ACCESS_PASSWORD } from "./site-access-config";
+import { memoryAccountStore, setAccountStoreForTests } from "./accounts/store";
+
+setAccountStoreForTests(memoryAccountStore());
 
 const TEST_SECRET = "integration-test-signing-secret";
 const TEST_PASSWORD = "example-test-password";

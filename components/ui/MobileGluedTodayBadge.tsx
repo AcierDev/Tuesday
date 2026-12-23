@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { AreaLink } from "@/components/ui/AreaLink";
 import { PaintbrushVertical } from "lucide-react";
 import { useStatsRevalidationVersion } from "@/lib/stats-shared";
 
@@ -54,7 +54,8 @@ export function MobileGluedTodayBadge() {
   }, [revalidateVersion]);
 
   return (
-    <Link
+    <AreaLink
+      area="stats"
       href="/stats/glued"
       aria-label={`${squares ?? 0} squares glued today`}
       className="flex h-10 items-center gap-1.5 rounded-full bg-gray-950/85 px-3 text-white shadow-lg shadow-black/30 ring-1 ring-white/15 backdrop-blur-md transition-transform active:scale-95"
@@ -64,6 +65,6 @@ export function MobileGluedTodayBadge() {
         {squares === null ? "…" : squares.toLocaleString()}
       </span>
       <span className="text-[11px] font-medium text-slate-400">sq</span>
-    </Link>
+    </AreaLink>
   );
 }

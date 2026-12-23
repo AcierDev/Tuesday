@@ -1,11 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Edit, Settings, ShoppingBag, Truck } from "lucide-react";
+import Link from "next/link";
+import { Edit, LogOut, Settings, ShoppingBag, Truck, Users } from "lucide-react";
 import { motion } from "framer-motion";
 
 import { SliderSettingPopover } from "@/components/settings/SliderSettingPopover";
+import { ACCOUNTS_PATH } from "@/lib/accounts/access-map";
+import { useCan, useIsAdmin, useViewerStore } from "@/stores/useViewerStore";
 import { useOrderSettings } from "@/contexts/OrderSettingsContext";
+
+const MENU_ITEM_CLASS =
+  "flex items-center px-3 py-2.5 text-sm text-foreground bg-gray-900/50 backdrop-blur-md backdrop-saturate-150 border border-white/15 rounded-lg shadow-lg hover:bg-gray-900/80 hover:border-white/30 hover:text-primary transition text-left";
+// Personal display settings; the other tabs change settings for everyone.
+const PERSONAL_TABS = new Set(["recent-edits"]);
 
 const settingsTabs: {
   value: string;
@@ -42,6 +50,10 @@ export function NavbarSettingsMenu({
     []
   );
   const { settings, updateSettings } = useOrderSettings();
+  const canChangeSettings = useCan("settings");
+  const isAdmin = useIsAdmin();
+  const viewer = useViewerStore((state) => state.viewer);
+  const signOut = useViewerStore((state) => state.signOut);
 
   const toggleSettingsMenu = useCallback(() => {
     setSettingsHovered((open) => {
@@ -118,7 +130,7 @@ export function NavbarSettingsMenu({
             },
           }}
         >
-          {settingsTabs.map(({ value, label, icon: Icon }) => {
+          {settingsTabs.filter((tab) => canChangeSettings || PERSONAL_TABS.has(tab.value)).map(({ value, label, icon: Icon }) => {
             if (value === "recent-edits") {
               return (
                 <SliderSettingPopover
@@ -149,13 +161,25 @@ export function NavbarSettingsMenu({
                 }}
                 transition={{ duration: 0.12, ease: "easeOut" }}
                 onClick={() => onOpenSettings(value)}
-                className="flex items-center px-3 py-2.5 text-sm text-foreground bg-gray-900/50 backdrop-blur-md backdrop-saturate-150 border border-white/15 rounded-lg shadow-lg hover:bg-gray-900/80 hover:border-white/30 hover:text-primary transition text-left"
+                className={MENU_ITEM_CLASS}
               >
                 <Icon className="w-4 h-4 mr-2 flex-shrink-0" />
                 {label}
               </motion.button>
             );
           })}
+          {isAdmin && (
+            <Link href={ACCOUNTS_PATH} onClick={() => setSettingsHovered(false)} className={MENU_ITEM_CLASS}>
+              <Users className="w-4 h-4 mr-2 flex-shrink-0" />
+              People and access
+            </Link>
+          )}
+          {viewer?.kind === "account" && (
+            <button type="button" onClick={() => void signOut()} className={MENU_ITEM_CLASS}>
+              <LogOut className="w-4 h-4 mr-2 flex-shrink-0" />
+              Sign out {viewer.name}
+            </button>
+          )}
         </motion.div>
       </motion.div>
     </div>

@@ -9,13 +9,13 @@ export const SITE_ACCESS_DURATION_MS = SITE_ACCESS_DURATION_DAYS * HOURS_PER_DAY
 
 const encoder = new TextEncoder();
 
-async function signature(value: string, secret: string): Promise<string> {
+export async function signValue(value: string, secret: string): Promise<string> {
   const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const bytes = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(value)));
   return Array.from(bytes, (byte) => byte.toString(16).padStart(HEX_BYTE_WIDTH, "0")).join("");
 }
 
-function equalConstantTime(left: string, right: string): boolean {
+export function equalConstantTime(left: string, right: string): boolean {
   if (left.length !== right.length) return false;
   let difference = 0;
   for (let index = 0; index < left.length; index++) difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
@@ -32,7 +32,7 @@ export async function passwordMatches(supplied: string, expected: string): Promi
 
 export async function createAccessToken(secret: string, now = Date.now(), durationMs = SITE_ACCESS_DURATION_MS): Promise<string> {
   const expiresAt = String(now + durationMs);
-  return `${expiresAt}.${await signature(expiresAt, secret)}`;
+  return `${expiresAt}.${await signValue(expiresAt, secret)}`;
 }
 
 export async function verifyAccessToken(token: string | undefined, secret: string, now = Date.now()): Promise<boolean> {
@@ -42,5 +42,5 @@ export async function verifyAccessToken(token: string | undefined, secret: strin
   const expiresAt = token.slice(0, separator);
   const suppliedSignature = token.slice(separator + 1);
   if (!/^\d+$/.test(expiresAt) || Number(expiresAt) <= now) return false;
-  return equalConstantTime(suppliedSignature, await signature(expiresAt, secret));
+  return equalConstantTime(suppliedSignature, await signValue(expiresAt, secret));
 }

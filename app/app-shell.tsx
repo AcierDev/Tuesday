@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Navbar } from "@/components/ui/Navbar";
 import {
@@ -15,6 +15,8 @@ import { MobilePageSwitcher } from "@/components/ui/MobilePageSwitcher";
 import { AskTuesday } from "@/components/ask-tuesday/AskTuesday";
 import { TuesdayScanProvider } from "@/components/ask-tuesday/TuesdayScanProvider";
 import { Toaster } from "@/components/ui/app-toast";
+import { ACCOUNT_TIMING } from "@/lib/accounts/config";
+import { useCan, useViewerStore } from "@/stores/useViewerStore";
 
 // Create a wrapper component that uses the context
 function LayoutContent({ children }: { children: React.ReactNode }) {
@@ -25,6 +27,15 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { settings, updateSettings } = useOrderSettings();
 
+  const canAsk = useCan("ask", false);
+  const canSeeStats = useCan("stats", false);
+  const refreshViewer = useViewerStore((state) => state.refresh);
+  useEffect(() => {
+    void refreshViewer();
+    const timer = setInterval(() => void refreshViewer(), ACCOUNT_TIMING.viewerRefreshMs);
+    return () => clearInterval(timer);
+  }, [refreshViewer]);
+
   const handleOpenSettings = (tab?: string) => {
     setSettingsInitialTab(tab);
     setIsSettingsOpen(true);
@@ -32,7 +43,7 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
   const handleCloseSettings = () => setIsSettingsOpen(false);
 
   return (
-    <TuesdayScanProvider>
+    <TuesdayScanProvider enabled={canAsk}>
     <div className="flex h-screen overflow-hidden bg-gray-100 dark:bg-gray-900">
       <Navbar
         onOpenSettings={handleOpenSettings}
@@ -49,8 +60,8 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
         </div>
       </div>
       <MobilePageSwitcher />
-      <MorningBriefing />
-      <AskTuesday />
+      {canSeeStats && <MorningBriefing />}
+      {canAsk && <AskTuesday />}
       {isSettingsOpen && (
         <SettingsPanel
           onClose={handleCloseSettings}

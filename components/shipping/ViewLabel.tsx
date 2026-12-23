@@ -29,6 +29,7 @@ import { useUploadProgressStore } from "@/stores/useUploadProgressStore";
 import { useShippingStore } from "@/stores/useShippingStore";
 import { TrackingInfo, FileProgress } from "@/types/shipping";
 import { cn } from "@/utils/functions";
+import { useCan } from "@/stores/useViewerStore";
 import { FedExBuyLabelDialog } from "./FedExBuyLabelDialog";
 import { PurchasedLabelsPanel } from "./PurchasedLabelsPanel";
 import { useLabelUpload } from "@/hooks/useLabelUpload";
@@ -73,6 +74,7 @@ export function ViewLabel({
   item?: Item;
   onClose?: () => void;
 }) {
+  const canBuyLabels = useCan("buy-labels");
   const [files, setFiles] = useState<File[]>([]);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -500,7 +502,7 @@ export function ViewLabel({
             onChange={setActiveTab}
             disabledValues={pdfExists ? [] : ["view"]}
           />
-          {item && <FedExBuyLabelDialog item={item} />}
+          {item && canBuyLabels && <FedExBuyLabelDialog item={item} />}
         </div>
       </div>
 
@@ -580,7 +582,7 @@ export function ViewLabel({
           ╚═══╝ ═══════════════════════════════════════════════════════════ ╚═══╝*/}
         {activeTab === "manage" && (
           <div className="flex flex-col h-full gap-4">
-            {item && <PurchasedLabelsPanel item={item} />}
+            {item && canBuyLabels && <PurchasedLabelsPanel item={item} />}
             {orderLabels.length > 0 && (
               <ScrollArea className="max-h-[180px] overflow-y-auto rounded-xl border border-blue-500/15 bg-gradient-to-b from-blue-500/[0.04] to-transparent">
                 <div className="divide-y divide-border/60">

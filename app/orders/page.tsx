@@ -31,6 +31,7 @@ import {
   ItemStatus,
   ColumnTitles,
 } from "@/typings/types";
+import { useCan } from "@/stores/useViewerStore";
 import { useOrderStore } from "@/stores/useOrderStore";
 import { useOrderFiltering } from "@/hooks/useOrderFiltering";
 import { useOrderStats } from "@/hooks/useOrderStats";
@@ -158,6 +159,7 @@ function InitialOrdersSkeleton() {
 }
 
 export default function OrderManagementPage() {
+  const canOpenDeleted = useCan("deleted");
   const setSearchQuery = useOrderStore((state) => state.setSearchQuery);
   const searchTerm = useOrderStore((state) => state.searchQuery);
   const [currentType, setCurrentType] = useState("all");
@@ -326,10 +328,10 @@ export default function OrderManagementPage() {
       }
       showToast({
         message: `"${name}" moved to deleted`,
-        action: { label: "View", href: "/deleted" },
+        ...(canOpenDeleted ? { action: { label: "View", href: "/deleted" } } : {}),
       });
     },
-    [deleteItem, items, doneItems]
+    [deleteItem, items, doneItems, canOpenDeleted]
   );
 
   // Rethrow so OrderFormDialog keeps the form open, shows the error, and only

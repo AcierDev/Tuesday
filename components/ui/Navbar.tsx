@@ -5,6 +5,7 @@ import {
   Calculator,
   CalendarDays,
   MessagesSquare,
+  Share2,
   Printer,
   PencilRuler,
   Menu,
@@ -28,6 +29,8 @@ import { SawBladeIcon } from "@/components/ui/NavbarIcons";
 import { NavbarLink } from "@/components/ui/NavbarLink";
 import { NavbarPrintMenu } from "@/components/ui/NavbarPrintMenu";
 import { NavbarSettingsMenu } from "@/components/ui/NavbarSettingsMenu";
+import { useViewerStore } from "@/stores/useViewerStore";
+import { hasArea, type Area } from "@/lib/accounts/access-map";
 import { useNavRailScale } from "@/components/ui/useNavRailScale";
 
 //╔═══╗ ════════════════════════════════════════════════════════════════ ╔═══╗
@@ -38,6 +41,7 @@ const ESP32_DASHBOARD_URL = "http://192.168.1.228";
 type NavItemBase = {
   hotkey?: string;
   type?: string;
+  area?: Area;
 };
 
 type NavLinkItem = NavItemBase & {
@@ -55,19 +59,21 @@ type NavItem = NavLinkItem | DividerItem;
 // Orders / Weekly Planner / Production Planning live in the page-level
 // slider on the Orders + Planner headers — no longer surfaced in the navbar.
 const mainNavItems: NavItem[] = [
-  { href: "/calendar", icon: CalendarDays, label: "Company Calendar" },
-  { href: "/messages", icon: MessagesSquare, label: "Messages" },
+  { href: "/calendar", icon: CalendarDays, label: "Company Calendar", area: "calendar" },
+  { href: "/messages", icon: MessagesSquare, label: "Messages", area: "messages" },
+  { href: "/shared", icon: Share2, label: "Shared Conversations", area: "shared" },
 ];
 
 const bottomNavItems: NavLinkItem[] = [
-  { href: "/print", icon: Printer, label: "Print", hotkey: "7" },
+  { href: "/print", icon: Printer, label: "Print", hotkey: "7", area: "tools" },
   {
     href: "/setup-utility",
     icon: PencilRuler,
     label: "Setup Utility",
     hotkey: "9",
+    area: "tools",
   },
-  { href: "/calculator", icon: Calculator, label: "Calculator", hotkey: "6" },
+  { href: "/calculator", icon: Calculator, label: "Calculator", hotkey: "6", area: "tools" },
 ];
 
 interface NavbarProps {
@@ -95,6 +101,9 @@ export function Navbar({
   const pathname = usePathname();
   const router = useRouter();
   const [activeTab, setActiveTab] = useState(pathname);
+  const viewer = useViewerStore((state) => state.viewer);
+  // Until the account is known, show everything; the server still decides.
+  const can = useCallback((area?: Area) => !area || !viewer || hasArea(viewer, area), [viewer]);
   const { railRef, railScale } = useNavRailScale();
 
   useEffect(() => {
@@ -104,13 +113,13 @@ export function Navbar({
   const handleHotkey = useCallback(
     (key: string) => {
       const navItem = [...mainNavItems, ...bottomNavItems].find(
-        (item) => "hotkey" in item && item.hotkey === key
+        (item) => "hotkey" in item && item.hotkey === key && can(item.area)
       );
       if (navItem && "href" in navItem) {
         router.push(navItem.href);
       }
     },
-    [router]
+    [router, can]
   );
 
   useEffect(() => {
@@ -152,7 +161,7 @@ export function Navbar({
           }}
         >
           <FedExPickupBadge />
-          <NavMetricsBadges />
+          {can("stats") && <NavMetricsBadges />}
           {/* Soft gradient divider below the metric badges. */}
           <div
             aria-hidden
@@ -160,7 +169,7 @@ export function Navbar({
           />
           <div className="flex-1 overflow-y-auto no-scrollbar">
             <div className="flex flex-col space-y-1 pt-6 px-3">
-              {mainNavItems.map((item, index) => {
+              {mainNavItems.filter((item) => can(item.area)).map((item, index) => {
                 if (item.type === "divider") {
                   return (
                     <Separator
@@ -188,15 +197,15 @@ export function Navbar({
             aria-hidden
             className="mx-4 my-2 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent"
           />
-          <NavSectionCounters />
+          {can("orders") && <NavSectionCounters />}
           {/* Soft gradient divider between section counters and the bottom (print/setup/calc) buttons. */}
           <div
             aria-hidden
             className="mx-4 my-2 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent"
           />
           <div className="p-3 space-y-2">
-            <NavbarPrintMenu sidebarOpen={sidebarOpen} />
-            <Tooltip delayDuration={300}>
+            {can("tools") && <NavbarPrintMenu sidebarOpen={sidebarOpen} />}
+            {can("shipping") && (<Tooltip delayDuration={300}>
               <TooltipTrigger asChild>
                 <Link href="/quick-label" className="sidebar-action-btn">
                   <Barcode className={`${sidebarOpen ? "h-5 w-5" : "h-6 w-6"} flex-shrink-0`} />
@@ -209,8 +218,8 @@ export function Navbar({
               >
                 Quick Labels
               </TooltipContent>
-            </Tooltip>
-            <Tooltip delayDuration={300}>
+            </Tooltip>)}
+            {can("tools") && (<Tooltip delayDuration={300}>
               <TooltipTrigger asChild>
                 <Link href="/setup-utility" className="sidebar-action-btn">
                   <PencilRuler className={`${sidebarOpen ? "h-5 w-5" : "h-6 w-6"} flex-shrink-0`} />
@@ -223,8 +232,8 @@ export function Navbar({
               >
                 Setup Utility
               </TooltipContent>
-            </Tooltip>
-            <Tooltip delayDuration={300}>
+            </Tooltip>)}
+            {can("tools") && (<Tooltip delayDuration={300}>
               <TooltipTrigger asChild>
                 <Link href="/calculator" className="sidebar-action-btn">
                   <Calculator className={`${sidebarOpen ? "h-5 w-5" : "h-6 w-6"} flex-shrink-0`} />
@@ -237,8 +246,8 @@ export function Navbar({
               >
                 Calculator
               </TooltipContent>
-            </Tooltip>
-            <Tooltip delayDuration={300}>
+            </Tooltip>)}
+            {can("tools") && (<Tooltip delayDuration={300}>
               <TooltipTrigger asChild>
                 <a
                   href={ESP32_DASHBOARD_URL}
@@ -256,7 +265,7 @@ export function Navbar({
               >
                 Table Saw Dashboard
               </TooltipContent>
-            </Tooltip>
+            </Tooltip>)}
             <NavbarSettingsMenu
               sidebarOpen={sidebarOpen}
               onOpenSettings={onOpenSettings}
