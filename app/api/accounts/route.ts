@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { AREAS } from "@/lib/accounts/access-map";
 import { AccountInputError, createAccount, summarize } from "@/lib/accounts/admin";
 import { asAdmin, HTTP, NO_STORE } from "@/lib/accounts/http";
 import { accountStore } from "@/lib/accounts/store";
@@ -8,7 +9,9 @@ export const dynamic = "force-dynamic";
 
 export const GET = (request: Request) => asAdmin(request, async () => {
   const [accounts, settings] = await Promise.all([accountStore().list(), accountStore().readSettings()]);
-  return NextResponse.json({ accounts: accounts.map(summarize), settings }, { headers: NO_STORE });
+  // The Mac app draws its access switches from this list.
+  const areas = AREAS.map(({ id, label, detail, employeeDefault }) => ({ id, label, detail, employeeDefault }));
+  return NextResponse.json({ accounts: accounts.map(summarize), settings, areas }, { headers: NO_STORE });
 });
 
 export const POST = (request: Request) => asAdmin(request, async () =>

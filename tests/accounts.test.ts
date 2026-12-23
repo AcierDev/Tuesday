@@ -273,3 +273,10 @@ test("checking who is signed in extends the sign-in, but not for someone turned 
   assert.equal(refused.status, 401);
   assert.equal(refused.headers.get("set-cookie"), null);
 });
+
+test("the people list names every access choice for the Mac app", async () => {
+  const cookie = await cookieFor(await makeAdmin());
+  const { areas } = await (await listAccounts(request("/api/accounts", { cookie }))).json();
+  assert.deepEqual(areas.map((area: { id: string }) => area.id), AREAS.map((area) => area.id));
+  assert.ok(areas.every((area: { label: string; detail: string }) => area.label && area.detail));
+});
