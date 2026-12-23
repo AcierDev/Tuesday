@@ -11,13 +11,13 @@ import {
   resolveRangeKey,
   useStatsSummary,
 } from "@/lib/stats-shared";
+import { findAnomalies, SIGMA_THRESHOLD } from "@/lib/stats-math";
 import { cn } from "@/utils/functions";
 
 //╔═══╗ ════════════════════════════════════════════════════════════════ ╔═══╗
 //║ ⚙️ CONFIG                                                            ║
 //╚═══╝ ════════════════════════════════════════════════════════════════ ╚═══╝
 
-const SIGMA_THRESHOLD = 2;
 
 //╔═══╗ ════════════════════════════════════════════════════════════════ ╔═══╗
 //║ 🧩 PAGE                                                              ║
@@ -31,19 +31,7 @@ export default function AnomaliesPage() {
 
   const data = useMemo(() => {
     if (!summary) return null;
-    const buckets = bucketDayCounts(summary.completions, start, end);
-    if (buckets.length === 0)
-      return { buckets, mean: 0, stddev: 0, anomalies: [] };
-    const values = buckets.map((b) => b.value);
-    const mean = values.reduce((s, v) => s + v, 0) / values.length;
-    const variance =
-      values.reduce((s, v) => s + (v - mean) ** 2, 0) / values.length;
-    const stddev = Math.sqrt(variance);
-    const anomalies = buckets
-      .map((b) => ({ ...b, z: stddev > 0 ? (b.value - mean) / stddev : 0 }))
-      .filter((b) => Math.abs(b.z) >= SIGMA_THRESHOLD)
-      .sort((a, b) => Math.abs(b.z) - Math.abs(a.z));
-    return { buckets, mean, stddev, anomalies };
+    return findAnomalies(bucketDayCounts(summary.completions, start, end));
   }, [summary, start, end]);
 
   return (

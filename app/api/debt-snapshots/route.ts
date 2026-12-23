@@ -1,13 +1,7 @@
 import { NextResponse } from "next/server";
-import clientPromise from "../db/connect";
 import { dayDiffKeys, laDayKey, shiftDayKey } from "@/lib/debt-metrics";
-import {
-  recordTodayDebtSnapshot,
-  DEBT_DB_NAME,
-  DEBT_SNAPSHOTS_COLLECTION,
-  type DebtSnapshot,
-} from "./record-snapshot";
-import { buildSnapshotSeries } from "./snapshot-helpers";
+import { recordTodayDebtSnapshot } from "./record-snapshot";
+import { loadDebtSeries } from "@/lib/server/snapshot-series";
 
 //╔═══╗ ════════════════════════════════════════════════════════════════ ╔═══╗
 //║ ⚙️ CONFIG                                                            ║
@@ -65,38 +59,9 @@ export async function GET(request: Request) {
       earliestKey = shiftDayKey(latestKey, -(days - 1));
     }
 
-    const client = await clientPromise;
-    const db = client.db(DEBT_DB_NAME);
-
-    // Single query: pull window rows plus one prior carry-forward seed.
-    // `days + 1` covers the dense case (one snapshot per day in the window
-    // + one prior); the sparse case fits comfortably within the same budget
-    // since upserts dedupe to one row per date.
-    const rowsDesc = await db
-      .collection<DebtSnapshot>(DEBT_SNAPSHOTS_COLLECTION)
-      .find(
-        { date: { $lte: latestKey } },
-        { projection: { _id: 0, date: 1, totalDebt: 1 } }
-      )
-      .sort({ date: -1 })
-      .limit(days + 1)
-      .toArray();
-
-    // Days before the first-ever snapshot come back as totalDebt: null.
-    const series: {
-      date: string;
-      totalDebt: number | null;
-      recorded: boolean;
-    }[] = buildSnapshotSeries(
-      rowsDesc,
-      earliestKey,
-      days,
-      (row) => row.totalDebt
-    ).map(({ date, value, recorded }) => ({
-      date,
-      totalDebt: value,
-      recorded,
-    }));
+    const series = (
+      await loadDebtSeries(earliestKey, latestKey)
+    ).map(({ date, value, recorded }) => ({ date, totalDebt: value, recorded }));
 
     return NextResponse.json(
       { series },

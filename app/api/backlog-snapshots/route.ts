@@ -1,13 +1,7 @@
 import { NextResponse } from "next/server";
-import clientPromise from "../db/connect";
 import { dayDiffKeys, laDayKey, shiftDayKey } from "@/lib/debt-metrics";
-import {
-  recordTodayBacklogSnapshot,
-  BACKLOG_DB_NAME,
-  BACKLOG_SNAPSHOTS_COLLECTION,
-  type BacklogSnapshot,
-} from "./record-snapshot";
-import { buildSnapshotSeries } from "../debt-snapshots/snapshot-helpers";
+import { recordTodayBacklogSnapshot } from "./record-snapshot";
+import { loadBacklogSeries } from "@/lib/server/snapshot-series";
 
 //╔═══╗ ════════════════════════════════════════════════════════════════ ╔═══╗
 //║ ⚙️ CONFIG                                                            ║
@@ -65,29 +59,8 @@ export async function GET(request: Request) {
       earliestKey = shiftDayKey(latestKey, -(days - 1));
     }
 
-    const client = await clientPromise;
-    const db = client.db(BACKLOG_DB_NAME);
-
-    const rowsDesc = await db
-      .collection<BacklogSnapshot>(BACKLOG_SNAPSHOTS_COLLECTION)
-      .find(
-        { date: { $lte: latestKey } },
-        { projection: { _id: 0, date: 1, squares: 1 } }
-      )
-      .sort({ date: -1 })
-      .limit(days + 1)
-      .toArray();
-
-    // Days before the first-ever snapshot come back as squares: null.
-    const series: {
-      date: string;
-      squares: number | null;
-      recorded: boolean;
-    }[] = buildSnapshotSeries(
-      rowsDesc,
-      earliestKey,
-      days,
-      (row) => row.squares
+    const series = (
+      await loadBacklogSeries(earliestKey, latestKey)
     ).map(({ date, value, recorded }) => ({ date, squares: value, recorded }));
 
     return NextResponse.json(

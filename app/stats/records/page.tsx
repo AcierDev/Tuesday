@@ -2,9 +2,8 @@
 
 import { useMemo } from "react";
 
-import { laDayKey } from "@/lib/debt-metrics";
-import { bucketDayCounts } from "@/lib/production-metrics";
 import { StatTile, useStatsSummary } from "@/lib/stats-shared";
+import { computeRecords } from "@/lib/stats-math";
 
 //╔═══╗ ════════════════════════════════════════════════════════════════ ╔═══╗
 //║ 🧩 PAGE                                                              ║
@@ -18,74 +17,7 @@ export default function RecordsPage() {
 
     // Lifetime count and first day cover every item carrying a completedAt;
     // the day buckets count Done items only (server summary).
-    const firstDate = summary.firstCompletedKey;
-    if (summary.lifetimeCompleted === 0 || firstDate === null) {
-      return {
-        total: 0,
-        bestDay: null as null | { date: string; count: number },
-        bestWeek: null as null | { weekStart: string; count: number },
-        bestMonth: null as null | { month: string; count: number },
-        currentStreak: 0,
-        longestStreak: 0,
-        firstShipped: null as null | string,
-      };
-    }
-
-    const today = laDayKey();
-    const buckets = bucketDayCounts(summary.completions, firstDate, today);
-
-    const bestDay = buckets.reduce(
-      (best, b) => (b.value > (best?.count ?? 0) ? { date: b.date, count: b.value } : best),
-      null as null | { date: string; count: number }
-    );
-
-    // Best week (7-day rolling)
-    let bestWeek: { weekStart: string; count: number } | null = null;
-    for (let i = 0; i + 6 < buckets.length; i++) {
-      const sum = buckets.slice(i, i + 7).reduce((s, b) => s + b.value, 0);
-      if (!bestWeek || sum > bestWeek.count) {
-        bestWeek = { weekStart: buckets[i]!.date, count: sum };
-      }
-    }
-
-    // Best calendar month
-    const monthTotals = new Map<string, number>();
-    for (const b of buckets) {
-      const month = b.date.slice(0, 7);
-      monthTotals.set(month, (monthTotals.get(month) ?? 0) + b.value);
-    }
-    let bestMonth: { month: string; count: number } | null = null;
-    for (const [month, count] of monthTotals.entries()) {
-      if (!bestMonth || count > bestMonth.count) bestMonth = { month, count };
-    }
-
-    // Streaks (consecutive days with ≥ 1 completion)
-    let currentStreak = 0;
-    let longestStreak = 0;
-    let runningStreak = 0;
-    for (const b of buckets) {
-      if (b.value > 0) {
-        runningStreak += 1;
-        if (runningStreak > longestStreak) longestStreak = runningStreak;
-      } else {
-        runningStreak = 0;
-      }
-    }
-    // Current streak: count back from today
-    for (let i = buckets.length - 1; i >= 0; i--) {
-      if ((buckets[i]?.value ?? 0) > 0) currentStreak += 1;
-      else break;
-    }
-
-    return {
-      total: summary.lifetimeCompleted,
-      bestDay,
-      bestWeek,
-      bestMonth,
-      currentStreak,
-      longestStreak,
-      firstShipped: firstDate,
-    };
+    return computeRecords(summary);
   }, [summary]);
 
   return (

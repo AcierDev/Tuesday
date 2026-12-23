@@ -21,6 +21,7 @@ import {
   resolveRangeKey,
   useStatsView,
 } from "@/lib/stats-shared";
+import { summarizeSnapshots } from "@/lib/stats-math";
 import type { HealthWhatIfView } from "@/lib/server/stats-views/active";
 import { cn } from "@/utils/functions";
 
@@ -28,7 +29,6 @@ import { cn } from "@/utils/functions";
 //║ ⚙️ CONFIG                                                            ║
 //╚═══╝ ════════════════════════════════════════════════════════════════ ╚═══╝
 
-const RECENT_VELOCITY_DAYS = 7;
 const DEBT_CHART_COLOR = "rgb(248 113 113)";
 
 const STATUS_LABELS: Record<ItemStatus, string> = {
@@ -47,126 +47,6 @@ type SeriesPoint = {
   totalDebt: number | null;
   recorded?: boolean;
 };
-
-//╔═══╗ ════════════════════════════════════════════════════════════════ ╔═══╗
-//║ 📊 STATS                                                             ║
-//╚═══╝ ════════════════════════════════════════════════════════════════ ╚═══╝
-
-interface SeriesStats {
-  peak: number;
-  trough: number;
-  average: number;
-  median: number;
-  startValue: number;
-  endValue: number;
-  deltaFromStart: number;
-  daysInDebt: number;
-  daysDebtFree: number;
-  recordedDays: number;
-  longestDebtStreak: number;
-  biggestJump: number;
-  biggestDrop: number;
-  recentAverage: number;
-  priorAverage: number;
-}
-
-function summarizeSeries(series: SeriesPoint[]): SeriesStats {
-  // Stats only consider days with real recorded snapshots — carry-forward
-  // gap-fillers and pre-history nulls don't represent observed state.
-  const recorded = series.filter(
-    (p): p is SeriesPoint & { totalDebt: number } =>
-      p.recorded !== false && p.totalDebt !== null
-  );
-  if (recorded.length === 0) {
-    return {
-      peak: 0,
-      trough: 0,
-      average: 0,
-      median: 0,
-      startValue: 0,
-      endValue: 0,
-      deltaFromStart: 0,
-      daysInDebt: 0,
-      daysDebtFree: 0,
-      recordedDays: 0,
-      longestDebtStreak: 0,
-      biggestJump: 0,
-      biggestDrop: 0,
-      recentAverage: 0,
-      priorAverage: 0,
-    };
-  }
-  const values = recorded.map((p) => p.totalDebt);
-  const peak = Math.max(...values);
-  const trough = Math.min(...values);
-  const average = values.reduce((s, v) => s + v, 0) / values.length;
-
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  const median =
-    sorted.length % 2 === 0
-      ? ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2
-      : sorted[mid] ?? 0;
-
-  const startValue = values[0] ?? 0;
-  const endValue = values[values.length - 1] ?? 0;
-  const deltaFromStart = endValue - startValue;
-
-  let daysInDebt = 0;
-  let daysDebtFree = 0;
-  let currentStreak = 0;
-  let longestDebtStreak = 0;
-  for (const v of values) {
-    if (v > 0) {
-      daysInDebt += 1;
-      currentStreak += 1;
-      if (currentStreak > longestDebtStreak) longestDebtStreak = currentStreak;
-    } else {
-      daysDebtFree += 1;
-      currentStreak = 0;
-    }
-  }
-
-  let biggestJump = 0;
-  let biggestDrop = 0;
-  for (let i = 1; i < values.length; i++) {
-    const a = values[i - 1] ?? 0;
-    const b = values[i] ?? 0;
-    const diff = b - a;
-    if (diff > biggestJump) biggestJump = diff;
-    if (diff < biggestDrop) biggestDrop = diff;
-  }
-
-  const recentSlice = values.slice(-RECENT_VELOCITY_DAYS);
-  const priorSlice = values.slice(
-    -RECENT_VELOCITY_DAYS * 2,
-    -RECENT_VELOCITY_DAYS
-  );
-  const recentAverage = recentSlice.length
-    ? recentSlice.reduce((s, v) => s + v, 0) / recentSlice.length
-    : 0;
-  const priorAverage = priorSlice.length
-    ? priorSlice.reduce((s, v) => s + v, 0) / priorSlice.length
-    : recentAverage;
-
-  return {
-    peak,
-    trough,
-    average,
-    median,
-    startValue,
-    endValue,
-    deltaFromStart,
-    daysInDebt,
-    daysDebtFree,
-    recordedDays: recorded.length,
-    longestDebtStreak,
-    biggestJump,
-    biggestDrop,
-    recentAverage,
-    priorAverage,
-  };
-}
 
 //╔═══╗ ════════════════════════════════════════════════════════════════ ╔═══╗
 //║ 🧩 PAGE                                                              ║
@@ -276,10 +156,10 @@ export default function DebtPage() {
       .filter((r): r is NonNullable<typeof r> => r !== null);
   }, [healthCurrent, healthIfDebtCleared]);
 
-  const stats = useMemo(() => summarizeSeries(series), [series]);
+  const stats = useMemo(() => summarizeSnapshots(series.map((p) => ({ ...p, value: p.totalDebt }))), [series]);
   const { days, label: rangeLabel } = resolveRangeKey(range);
   const debtFreePct = stats.recordedDays
-    ? Math.round((stats.daysDebtFree / stats.recordedDays) * 100)
+    ? Math.round((stats.daysAtZero / stats.recordedDays) * 100)
     : 0;
   const velocityDelta = stats.recentAverage - stats.priorAverage;
   const velocityTone: "good" | "bad" | "neutral" =
@@ -472,21 +352,21 @@ export default function DebtPage() {
         />
         <StatTile
           label="Time-debt-free days"
-          value={`${stats.daysDebtFree} d`}
+          value={`${stats.daysAtZero} d`}
           sublabel={`${debtFreePct}% of ${stats.recordedDays} tracked`}
           tone={debtFreePct > 0 ? "good" : "neutral"}
         />
         <StatTile
           label="Days in time debt"
-          value={`${stats.daysInDebt} d`}
+          value={`${stats.daysAbove} d`}
           sublabel={`${100 - debtFreePct}% of ${stats.recordedDays} tracked`}
-          tone={stats.daysInDebt > 0 ? "bad" : "neutral"}
+          tone={stats.daysAbove > 0 ? "bad" : "neutral"}
         />
         <StatTile
           label="Longest time debt streak"
-          value={`${stats.longestDebtStreak} d`}
+          value={`${stats.longestStreakAbove} d`}
           sublabel="consecutive days"
-          tone={stats.longestDebtStreak > 0 ? "bad" : "neutral"}
+          tone={stats.longestStreakAbove > 0 ? "bad" : "neutral"}
         />
         <StatTile
           label="Biggest swings"

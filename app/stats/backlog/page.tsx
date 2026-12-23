@@ -15,13 +15,13 @@ import {
   TimeSeriesChart,
   resolveRangeKey,
 } from "@/lib/stats-shared";
+import { formatSquares, summarizeSnapshots } from "@/lib/stats-math";
 import { cn } from "@/utils/functions";
 
 //╔═══╗ ════════════════════════════════════════════════════════════════ ╔═══╗
 //║ ⚙️ CONFIG                                                            ║
 //╚═══╝ ════════════════════════════════════════════════════════════════ ╚═══╝
 
-const RECENT_VELOCITY_DAYS = 7;
 const BACKLOG_CHART_COLOR = "rgb(56 189 248)";
 const TOP_ITEMS_LIMIT = 25;
 
@@ -39,105 +39,6 @@ const STATUS_LABELS: Partial<Record<ItemStatus, string>> = {
 
 // squares is null for days before the first-ever snapshot.
 type SeriesPoint = { date: string; squares: number | null; recorded?: boolean };
-
-function formatSquares(n: number): string {
-  if (n < 1000) return n.toString();
-  return (n / 1000).toFixed(1) + "k";
-}
-
-//╔═══╗ ════════════════════════════════════════════════════════════════ ╔═══╗
-//║ 📊 STATS                                                             ║
-//╚═══╝ ════════════════════════════════════════════════════════════════ ╚═══╝
-
-interface SeriesStats {
-  peak: number;
-  trough: number;
-  average: number;
-  median: number;
-  startValue: number;
-  endValue: number;
-  deltaFromStart: number;
-  recordedDays: number;
-  biggestJump: number;
-  biggestDrop: number;
-  recentAverage: number;
-  priorAverage: number;
-}
-
-function summarizeSeries(series: SeriesPoint[]): SeriesStats {
-  const recorded = series.filter(
-    (p): p is SeriesPoint & { squares: number } =>
-      p.recorded !== false && p.squares !== null
-  );
-  if (recorded.length === 0) {
-    return {
-      peak: 0,
-      trough: 0,
-      average: 0,
-      median: 0,
-      startValue: 0,
-      endValue: 0,
-      deltaFromStart: 0,
-      recordedDays: 0,
-      biggestJump: 0,
-      biggestDrop: 0,
-      recentAverage: 0,
-      priorAverage: 0,
-    };
-  }
-  const values = recorded.map((p) => p.squares);
-  const peak = Math.max(...values);
-  const trough = Math.min(...values);
-  const average = values.reduce((s, v) => s + v, 0) / values.length;
-
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  const median =
-    sorted.length % 2 === 0
-      ? ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2
-      : sorted[mid] ?? 0;
-
-  const startValue = values[0] ?? 0;
-  const endValue = values[values.length - 1] ?? 0;
-  const deltaFromStart = endValue - startValue;
-
-  let biggestJump = 0;
-  let biggestDrop = 0;
-  for (let i = 1; i < values.length; i++) {
-    const a = values[i - 1] ?? 0;
-    const b = values[i] ?? 0;
-    const diff = b - a;
-    if (diff > biggestJump) biggestJump = diff;
-    if (diff < biggestDrop) biggestDrop = diff;
-  }
-
-  const recentSlice = values.slice(-RECENT_VELOCITY_DAYS);
-  const priorSlice = values.slice(
-    -RECENT_VELOCITY_DAYS * 2,
-    -RECENT_VELOCITY_DAYS
-  );
-  const recentAverage = recentSlice.length
-    ? recentSlice.reduce((s, v) => s + v, 0) / recentSlice.length
-    : 0;
-  const priorAverage = priorSlice.length
-    ? priorSlice.reduce((s, v) => s + v, 0) / priorSlice.length
-    : recentAverage;
-
-  return {
-    peak,
-    trough,
-    average,
-    median,
-    startValue,
-    endValue,
-    deltaFromStart,
-    recordedDays: recorded.length,
-    biggestJump,
-    biggestDrop,
-    recentAverage,
-    priorAverage,
-  };
-}
 
 //╔═══╗ ════════════════════════════════════════════════════════════════ ╔═══╗
 //║ 🧩 PAGE                                                              ║
@@ -228,7 +129,7 @@ export default function BacklogPage() {
     return counts;
   }, [backlogItems]);
 
-  const stats = useMemo(() => summarizeSeries(series), [series]);
+  const stats = useMemo(() => summarizeSnapshots(series.map((p) => ({ ...p, value: p.squares }))), [series]);
   const { days, label: rangeLabel } = resolveRangeKey(range);
   const velocityDelta = stats.recentAverage - stats.priorAverage;
   // For backlog: shrinking is good, growing is bad.

@@ -2,16 +2,14 @@
 
 import { useMemo } from "react";
 
-import { laDayKey, shiftDayKey } from "@/lib/debt-metrics";
-import { bucketDayCounts } from "@/lib/production-metrics";
 import { useStatsSummary } from "@/lib/stats-shared";
 import { cn } from "@/utils/functions";
+import { activityYear } from "@/lib/stats-math";
 
 //╔═══╗ ════════════════════════════════════════════════════════════════ ╔═══╗
 //║ ⚙️ CONFIG                                                            ║
 //╚═══╝ ════════════════════════════════════════════════════════════════ ╚═══╝
 
-const RANGE_DAYS = 365;
 const CELL_PX = 13;
 const CELL_GAP_PX = 2;
 
@@ -24,15 +22,7 @@ export default function CalendarPage() {
 
   const data = useMemo(() => {
     if (!summary) return null;
-    const today = laDayKey();
-    // Align start to a Sunday so the calendar grid aligns properly.
-    let start = shiftDayKey(today, -(RANGE_DAYS - 1));
-    const [y, m, d] = start.split("-").map(Number);
-    const dow = new Date(Date.UTC(y!, m! - 1, d!)).getUTCDay();
-    if (dow !== 0) start = shiftDayKey(start, -dow);
-    const buckets = bucketDayCounts(summary.completions, start, today);
-    const max = Math.max(0, ...buckets.map((b) => b.value));
-    return { buckets, max, start };
+    return activityYear(summary.completions);
   }, [summary]);
 
   // Build week columns of 7 day cells each.
