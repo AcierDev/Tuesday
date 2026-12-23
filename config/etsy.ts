@@ -10,7 +10,8 @@ export const ETSY_CONFIG = {
   tokenUrl: "https://api.etsy.com/v3/public/oauth/token",
   authorizeUrl: "https://www.etsy.com/oauth/connect",
   // Find the shop (shops_r), read receipts for import and add tracking to them.
-  scopes: ["shops_r", "transactions_r", "transactions_w"],
+  // Etsy files buyers' profile pictures under email_r; the app never reads emails.
+  scopes: ["shops_r", "transactions_r", "transactions_w", "email_r"],
   // Must exactly match a callback URL registered on the Etsy app (https only).
   defaultRedirectUri: "https://everwoodpanel.com/api/etsy/oauth/callback",
   redirectUriEnv: "ETSY_REDIRECT_URI",
@@ -38,6 +39,20 @@ export const ETSY_CONFIG = {
   maxReceiptPagesPerSync: 5,
   // Ship-by dates are calendar days in the shop's time zone.
   shopTimeZone: "America/Los_Angeles",
+} as const;
+
+// Buyers' profile pictures (lib/etsy/buyer-photos.ts).
+export const ETSY_BUYER_PHOTOS = {
+  collection: "etsy-buyer-photos",
+  scope: "email_r",
+  hosts: ["etsystatic.com"],
+  stockPicture: /default|site-assets/i,
+  // Newest linked orders to show pictures for.
+  maxOrders: 500,
+  // Receipts looked up per batch, two Etsy calls each.
+  batchSize: 25,
+  refreshAfterMs: 30 * DAY_MS,
+  retryAfterMs: 10 * MINUTE_MS,
 } as const;
 
 // Matches the Etsy Order Manager extension's title/size parsing so imported

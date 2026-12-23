@@ -141,6 +141,12 @@ export function EtsySettings() {
             </Button>
           </div>
 
+          {status.photosNeedReconnect && (
+            <p className="text-xs text-amber-600 dark:text-amber-400">
+              Press Reconnect once to show customers&apos; Etsy photos. Etsy will list an email permission, which is how it shares profile pictures. Emails aren&apos;t read or saved.
+            </p>
+          )}
+
           <div className="flex flex-wrap gap-2">
             <Button disabled={busy || !status.keysSource} onClick={() => window.open(CONNECT_URL, "_blank", "noopener")}>
               {status.connected ? "Reconnect" : "Connect"}

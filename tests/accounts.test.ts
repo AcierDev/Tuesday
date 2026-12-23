@@ -71,7 +71,7 @@ test("employees start with everyday pages and none of the private ones", () => {
 test("the orders page works with only the orders area", () => {
   const viewer = employee(["orders"]);
   for (const [path, method] of [["/api/debt-snapshots", "POST"], ["/api/backlog-snapshots", "POST"], ["/api/items/reconcile-on-deck", "POST"],
-    ["/api/weekly-schedules/reconcile-overdue", "POST"], ["/api/weekly-schedules", "GET"], ["/api/items", "PATCH"], ["/api/order-tracking", "GET"],
+    ["/api/weekly-schedules/reconcile-overdue", "POST"], ["/api/weekly-schedules", "GET"], ["/api/items", "PATCH"], ["/api/order-tracking", "GET"], ["/api/buyer-photos", "GET"],
     ["/api/shipping/labels/summary", "GET"], ["/api/shipping/pdfs", "GET"], ["/api/settings/shipping", "GET"]] as const) {
     assert.equal(canOpen(viewer, path, method), true, `${method} ${path}`);
   }

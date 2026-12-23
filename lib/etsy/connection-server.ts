@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { Db } from "mongodb";
 
 import { getDb } from "@/app/api/db/connect";
-import { ETSY_CONFIG } from "@/config/etsy";
+import { ETSY_BUYER_PHOTOS, ETSY_CONFIG } from "@/config/etsy";
 import {
   buildAuthorizeUrl,
   createOAuthState,
@@ -39,6 +39,8 @@ export type EtsyConnectionDocument = {
   shopId?: string;
   shopName?: string;
   connectedAt?: number;
+  /** Permissions approved at the last Connect. Missing on older connections. */
+  scopes?: string[];
   /** Only receipts created after this (ms) are imported, so older orders already on the board are never duplicated. */
   importSince?: number;
   pendingAuth?: { state: string; verifier: string; redirectUri: string; createdAt: number };
@@ -98,6 +100,7 @@ export function publicEtsyStatus(doc: EtsyConnectionDocument | null, environment
     importEnabled: doc?.importEnabled !== false,
     trackingPushEnabled: doc?.trackingPushEnabled !== false,
     lastSync: doc?.lastSync ?? null,
+    photosNeedReconnect: !!doc?.tokens && !doc.scopes?.includes(ETSY_BUYER_PHOTOS.scope),
     redirectUri: etsyRedirectUri(environment),
   };
 }
@@ -234,7 +237,9 @@ export async function completeEtsyAuthorization(db: Db, code: string, state: str
         shopId: String(me.shop_id),
         shopName,
         connectedAt,
-        importSince: connectedAt,
+        scopes: [...ETSY_CONFIG.scopes],
+        // Reconnecting the same shop keeps its start, so orders placed meanwhile still come in.
+        importSince: doc?.shopId === String(me.shop_id) && doc.importSince ? doc.importSince : connectedAt,
       },
       $unset: { lastSync: "" },
     },

@@ -56,6 +56,7 @@ const RULES: readonly Rule[] = [
   { path: "/api/items", methods: READ, allow: ["planner"] },
   { path: "/api/notifications", exact: true, allow: ["orders"] },
   { path: "/api/activities", exact: true, allow: ["orders", "stats"] },
+  { path: "/api/buyer-photos", exact: true, methods: READ, allow: ["orders"] },
   { path: "/api/order-tracking", exact: true, allow: ["orders", "shipping"] },
   { path: "/api/tracking/changes", exact: true, allow: ["orders", "shipping"] },
   { path: "/api/settings/shipping", exact: true, methods: READ, allow: ["orders", "shipping", "settings"] },

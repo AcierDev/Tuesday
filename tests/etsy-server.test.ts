@@ -36,6 +36,7 @@ function matches(doc: Doc, filter: Doc): boolean {
         if (op === "$lt") return typeof value === "number" && value < (operand as number);
         if (op === "$gte") return typeof value === "number" && value >= (operand as number);
         if (op === "$ne") return value !== operand;
+        if (op === "$in") return (operand as unknown[]).includes(value);
         if (op === "$nin") return !(operand as unknown[]).includes(value);
         throw new Error(`Unsupported operator ${op}`);
       });
@@ -54,7 +55,10 @@ function fakeCollection() {
   return {
     docs,
     findOne: async (filter: Doc) => structuredClone(docs.find((doc) => matches(doc, filter)) ?? null),
-    find: (filter: Doc) => ({ toArray: async () => structuredClone(docs.filter((doc) => matches(doc, filter))) }),
+    find: (filter: Doc) => {
+      const cursor = { sort: () => cursor, limit: () => cursor, toArray: async () => structuredClone(docs.filter((doc) => matches(doc, filter))) };
+      return cursor;
+    },
     insertOne: async (doc: Doc) => {
       docs.push(structuredClone(doc));
       return { acknowledged: true };
@@ -110,6 +114,11 @@ globalThis.fetch = (async (input: string | URL, init: RequestInit = {}) => {
   if (url.pathname === "/v3/application/shops/9") return json({ shop_id: 9, shop_name: "EverwoodShop" });
   if (url.pathname === "/v3/application/shops/9/receipts") return json({ count: receipts.length, results: receipts });
   if (/^\/v3\/application\/shops\/9\/receipts\/\d+\/tracking$/.test(url.pathname)) return json({ receipt_id: 1 });
+  const receipt = url.pathname.match(/^\/v3\/application\/shops\/9\/receipts\/(\d+)$/)?.[1];
+  if (receipt && receipt !== "1002") return json({ receipt_id: Number(receipt), buyer_user_id: Number(receipt) + 5000, buyer_email: "ann@example.test" });
+  if (url.pathname === "/v3/application/users/6001") {
+    return json({ user_id: 6001, primary_email: "ann@example.test", image_url_75x75: "https://i.etsystatic.com/iusa/abc/1/iusa_75x75.1_x.jpg" });
+  }
   return json({ error: "not found" }, 404);
 }) as typeof fetch;
 
@@ -251,4 +260,35 @@ test("tracking goes to the linked receipt; other orders and switched-off pushes 
   const before = calls.length;
   assert.equal(await sync.pushEtsyTrackingForOrder(db as never, orderId, { trackingNumber: "2" }), "skipped");
   assert.equal(calls.length, before);
+});
+
+test("buyer photos wait for the new permission, then load once and keep nothing else about the buyer", async () => {
+  const photos = require("../lib/etsy/buyer-photos") as typeof import("../lib/etsy/buyer-photos");
+  await collection("etsy-connection-test").updateOne({ _id: "etsy" }, { $unset: { scopes: "" } });
+  let before = calls.length;
+  assert.deepEqual(await photos.readBuyerPhotos(db as never), { photos: {}, pending: false, needsReconnect: true });
+  assert.equal(calls.length, before);
+
+  // Reconnecting grants it and keeps the import start.
+  const importSince = connectionDocs()[0]!.importSince;
+  const state = new URL(await server.beginEtsyAuthorization(db as never)).searchParams.get("state")!;
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await server.completeEtsyAuthorization(db as never, "code2", state);
+  assert.equal(connectionDocs()[0]!.importSince, importSince);
+  assert.ok((connectionDocs()[0]!.connectedAt as number) > (importSince as number));
+
+  assert.deepEqual(await photos.readBuyerPhotos(db as never), { photos: {}, pending: true, needsReconnect: false });
+  await photos.buyerPhotoLookup();
+  before = calls.length;
+  assert.deepEqual(await photos.readBuyerPhotos(db as never), {
+    photos: { 1001: "https://i.etsystatic.com/iusa/abc/1/iusa_75x75.1_x.jpg" }, pending: false, needsReconnect: false,
+  });
+  assert.equal(calls.length, before);
+  const saved = collection("etsy-buyer-photos-test").docs;
+  assert.deepEqual(saved.map((doc) => [doc._id, Object.keys(doc).sort().join()]).sort(), [["1001", "_id,checkedAt,photo"], ["1002", "_id,checkedAt,photo"]]);
+  assert.equal(JSON.stringify(saved).includes("example.test"), false);
+
+  for (const bad of [null, "http://i.etsystatic.com/a.jpg", "https://etsystatic.com.evil.test/a.jpg", "https://www.etsy.com/images/avatars/default_avatar_75x75.png", "https://i.etsystatic.com/site-assets/images/avatars/default_avatar.png?width=75"]) {
+    assert.equal(photos.buyerPhotoUrl(bad), null);
+  }
 });

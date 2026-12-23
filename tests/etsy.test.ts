@@ -27,7 +27,7 @@ test("authorize URL carries the PKCE challenge, state and scopes", () => {
   assert.equal(url.searchParams.get("client_id"), "key123");
   assert.equal(url.searchParams.get("redirect_uri"), "https://x.test/cb");
   assert.equal(url.searchParams.get("code_challenge_method"), "S256");
-  assert.equal(url.searchParams.get("scope"), "shops_r transactions_r transactions_w");
+  assert.equal(url.searchParams.get("scope"), "shops_r transactions_r transactions_w email_r");
 });
 
 test("token responses become absolute expiry times", () => {
