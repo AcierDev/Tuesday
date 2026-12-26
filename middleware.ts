@@ -64,5 +64,7 @@ export const config = {
   // Account lookups use the MongoDB driver, which needs Node.js.
   runtime: "nodejs",
   // Browsers read the app manifest and its icons without the sign-in cookie.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest$|app-icon/).*)"],
+  // Next cuts off a larger upload that is still arriving when this has run, so the
+  // phone link's uploads skip it. Those routes check for a signed-in admin themselves.
+  matcher: ["/((?!api/phone-link/(?:mac|files|commands|device)(?:/|$)|_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest$|app-icon/).*)"],
 };

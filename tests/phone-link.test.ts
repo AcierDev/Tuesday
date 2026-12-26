@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
+import { unstable_doesMiddlewareMatch as covers } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { DELETE as cancel } from "../app/api/phone-link/commands/[id]/route";
 import { POST as ask } from "../app/api/phone-link/commands/route";
 import { GET as readFile, PUT as saveFile } from "../app/api/phone-link/files/[id]/route";
 import { POST as mac } from "../app/api/phone-link/mac/route";
 import { DELETE as disconnect, GET as read } from "../app/api/phone-link/route";
+import { config as middleware } from "../middleware";
 import { canOpen } from "../lib/accounts/access-map";
 import { createAccount } from "../lib/accounts/admin";
 import { createAccountToken } from "../lib/accounts/session";
@@ -188,4 +190,17 @@ test("the pass for Apple is signed with the key", () => {
   assert.deepEqual(JSON.parse(Buffer.from(body, "base64url").toString()), { iss: "TEAM", iat: 5 });
   assert.ok(verify("sha256", Buffer.from(`${head}.${body}`), { key: publicKey, dsaEncoding: "ieee-p1363" }, Buffer.from(signed, "base64url")));
   assert.equal(pushSettings({}), null);
+});
+
+test("uploads skip the middleware, which cuts off large ones, and nothing else does", async () => {
+  const covered = (path: string) => covers({ config: middleware, url: path });
+  for (const path of ["/mac", "/commands", `/commands/${"a".repeat(32)}`, `/files/${"a".repeat(32)}`, "/device"]) assert.equal(covered(`/api/phone-link${path}`), false, path);
+  for (const path of ["/api/phone-link", "/api/phone-link/news", "/api/phone-link/machine", "/api/phone-link-mac", "/api/items", "/api/accounts", "/dashboard", "/access"]) assert.equal(covered(path), true, path);
+  // These check for a signed-in admin without its help.
+  const nobody = "", id = { params: Promise.resolve({ id: "a".repeat(32) }) };
+  for (const who of [nobody, worker]) {
+    const refused = [await mac(request(who, "/mac", "POST", {})), await ask(request(who, "/commands", "POST", {})), await cancel(request(who, "/commands/x", "DELETE"), id),
+      await readFile(request(who, "/files/x"), id), await saveFile(request(who, "/files/x", "PUT", {}), id), await addPhone(request(who, "/device", "POST", {}))];
+    assert.deepEqual(refused.map((one) => one.status), refused.map(() => 403));
+  }
 });
