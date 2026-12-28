@@ -1,6 +1,6 @@
 # App downloads
 
-Last verified: December 28, 2026 (trial build and local site only; nothing published yet).
+Last verified: December 28, 2026 (Windows 1.0.0 released; Mac app built and checked by Apple).
 
 `/download` is public and offers the desktop apps. `lib/app-downloads.ts` decides which version people get, and installed Windows apps ask the same address for updates.
 
@@ -23,6 +23,8 @@ Without a certificate, Windows may warn that it doesn't recognize the app. When 
 
 Built in the Everwood Inbox project's `Reply Queue` folder with `EVERWOOD_PUBLIC=1 ./Mac/release.sh`, which makes `Everwood <version>.zip`: the dashboard only, with its own bundle ID and data folder. The build stops if it finds the owner's addresses, chats or names on hold.
 
-1. It needs the owner's Developer ID Application certificate and the `everwood-inbox` notary profile. Adding `EVERWOOD_RELEASE_TEST=1` tries it without them. Never publish a test build.
-2. Sign in to the finished app on another Mac.
-3. Publish the ZIP as a GitHub release, under a file name without spaces, then fill in `mac` in `lib/app-downloads.ts`.
+1. It needs the owner's Developer ID Application certificate and the `everwood-inbox` notary profile, both in the owner's Keychain. Adding `EVERWOOD_RELEASE_TEST=1` tries it without them. Never publish a test build.
+2. Copy the ZIP to `Everwood-<version>.zip` and publish it as the GitHub release `mac-v<version>`.
+3. Set `MAC_VERSION` in `lib/app-downloads.ts` to match, then deploy. The release has to exist first.
+
+The Mac app doesn't update itself. People download a new version from the page.

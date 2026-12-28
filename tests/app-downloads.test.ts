@@ -23,15 +23,17 @@ test("anyone can open the download page, and nothing beside it", async () => {
 });
 
 test("only files of the current release are passed on", async () => {
-  const release = APP_RELEASES.windows;
-  assert.ok(release);
-  assert.equal(downloadHref("windows", release), `/download/windows/${release.file}`);
-  for (const file of release.files) {
-    const response = await ask("windows", file);
-    assert.equal(response.status, 302);
-    assert.equal(response.headers.get("location"), `${release.base}/${file}`);
+  for (const platform of ["mac", "windows"] as const) {
+    const release = APP_RELEASES[platform];
+    assert.ok(release);
+    assert.equal(downloadHref(platform, release), `/download/${platform}/${release.file}`);
+    for (const file of release.files) {
+      const response = await ask(platform, file);
+      assert.equal(response.status, 302);
+      assert.equal(response.headers.get("location"), `${release.base}/${file}`);
+    }
   }
-  for (const [platform, file] of [["windows", "../secret"], ["windows", "Everwood-Setup-0.0.1.exe"], ["linux", "latest.yml"], ["constructor", "name"]] as const) {
+  for (const [platform, file] of [["windows", "../secret"], ["windows", "Everwood-Setup-0.0.1.exe"], ["mac", "latest.yml"], ["linux", "latest.yml"], ["constructor", "name"]] as const) {
     assert.equal((await ask(platform, file)).status, 404, `${platform}/${file}`);
   }
 });
