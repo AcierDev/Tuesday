@@ -12,6 +12,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { UploadProgressToast } from "@/components/shipping/UploadProgress";
 import { MorningBriefing } from "@/components/orders/MorningBriefing";
 import { MobilePageSwitcher } from "@/components/ui/MobilePageSwitcher";
+import { FedExPickupTag } from "@/components/shipping/FedExPickupTag";
 import { AskTuesday } from "@/components/ask-tuesday/AskTuesday";
 import { TuesdayScanProvider } from "@/components/ask-tuesday/TuesdayScanProvider";
 import { Toaster } from "@/components/ui/app-toast";
@@ -60,6 +61,7 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
         </div>
       </div>
       <MobilePageSwitcher />
+      <FedExPickupTag sidebarOpen={sidebarOpen} />
       {canSeeStats && <MorningBriefing />}
       {canAsk && <AskTuesday />}
       {isSettingsOpen && (

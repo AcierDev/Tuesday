@@ -6,6 +6,7 @@ import {
   PutObjectCommand,
 } from "@aws-sdk/client-s3";
 
+import { recordUploadedLabel } from "@/lib/label-purchases/from-label";
 import { BUCKET_NAME, s3Client } from "@/lib/s3-client";
 
 const PREFIX = "quick-labels/";
@@ -81,6 +82,8 @@ export async function POST(request: Request) {
         ContentType: file.type || "application/octet-stream",
       })
     );
+
+    if (file.type === "application/pdf") await recordUploadedLabel(buffer, null);
 
     return NextResponse.json({
       key,

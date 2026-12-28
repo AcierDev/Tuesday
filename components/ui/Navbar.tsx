@@ -22,7 +22,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
-  FedExPickupBadge,
   NavSectionCounters,
   NavMetricsBadges,
 } from "@/components/ui/NavStatusBadges";
@@ -163,7 +162,6 @@ export function Navbar({
             transformOrigin: "top center",
           }}
         >
-          <FedExPickupBadge />
           {can("stats") && <NavMetricsBadges />}
           {/* Soft gradient divider below the metric badges. */}
           <div

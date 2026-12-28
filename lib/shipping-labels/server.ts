@@ -5,6 +5,8 @@ import { deleteLabel, getLabel, uploadLabel } from "@/lib/s3-client";
 import type { Item } from "@/typings/types";
 import { ingestShippingLabelPdf } from "./ingest";
 import type { ShippingLabelHttpDeps } from "./http";
+import { recordUploadedLabel } from "@/lib/label-purchases/from-label";
+import { isBoxSticker } from "./status";
 import {
   deleteShippingLabelRecord,
   ensureShippingLabelIndexes,
@@ -27,8 +29,8 @@ export async function createShippingLabelHttpDeps(): Promise<ShippingLabelHttpDe
   await ensureShippingLabelIndexes(db);
 
   return {
-    ingest: (input) =>
-      ingestShippingLabelPdf(input, {
+    ingest: async (input) => {
+      const result = await ingestShippingLabelPdf(input, {
         orderExists: (orderId) => orderExists(db, orderId),
         findBySource: (orderId, hash) =>
           findShippingLabelsBySource(db, orderId, hash),
@@ -38,7 +40,10 @@ export async function createShippingLabelHttpDeps(): Promise<ShippingLabelHttpDe
         },
         createId: crypto.randomUUID,
         now: Date.now,
-      }),
+      });
+      if (!isBoxSticker(input)) await recordUploadedLabel(input.pdfBuffer, input.orderId);
+      return result;
+    },
     listLabels: (orderId) => listShippingLabels(db, orderId),
     summarizeLabels: () => futureLabelCounts(db),
     getLabel: (labelId) => getShippingLabel(db, labelId),

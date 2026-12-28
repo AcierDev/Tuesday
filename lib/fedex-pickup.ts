@@ -1,174 +1,121 @@
-//╔═══╗ ════════════════════════════════════════════════════════════════ ╔═══╗
-//║ 🚚 FEDEX AUTO-PICKUP RULES                                            ║
-//╚═══╝ ════════════════════════════════════════════════════════════════ ╚═══╝
-//
-// FedEx schedules an automatic pickup based on when the label was purchased
-// in *Los Angeles* time:
-//   - Weekday before 1:02 PM PT  → picked up SAME day
-//   - Weekday after 1:02 PM PT   → picked up NEXT business day
-//   - Weekend                    → picked up Monday
-//
-// The 2-minute buffer past 1:00 PM keeps a label clicked at "1:01 PM" from
-// being demoted to next-day pickup. FedEx comes at 4:00 PM PT; the 1 PM–4 PM
-// gap is a 3-hour memory-aid grace window during which any label uploaded
-// today is shown as "today's pickup" regardless of the 1:02 PM cutoff. At
-// 4 PM PT we recalculate: today's labels are dropped (truck has come) and any
-// 1 PM–4 PM uploads switch over to next-business-day pickup.
+// Whether FedEx is expected today, worked out from label records. FedEx never
+// confirms an automatic pickup, so "scheduled" means "the rule says so".
+import { FEDEX_HOLIDAYS, FEDEX_PICKUP } from "@/config/fedex-pickup";
 
-const LA_TIMEZONE = "America/Los_Angeles";
-const PICKUP_CUTOFF_HOUR = 13;
-const PICKUP_CUTOFF_BUFFER_MINUTES = 2;
-const PICKUP_TIME_HOUR_LA = 16;
-
-type LAParts = {
-  year: number;
-  month: number;
-  day: number;
-  hour: number;
-  minute: number;
-  weekday: string;
+export type PickupLabel = {
+  /** "583", "125", "etsy"…; null when the label doesn't show it. */
+  account: string | null;
+  boughtAt: number;
+  /** False when boughtAt is really the upload time. */
+  exact: boolean;
+  voided?: boolean;
 };
 
-function getLAParts(date: Date): LAParts {
-  const fmt = new Intl.DateTimeFormat("en-US", {
-    timeZone: LA_TIMEZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    weekday: "short",
-    hour12: false,
-  });
-  const parts = fmt.formatToParts(date);
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
-  const hourRaw = get("hour");
-  return {
-    year: Number(get("year")),
-    month: Number(get("month")),
-    day: Number(get("day")),
-    hour: hourRaw === "24" ? 0 : Number(hourRaw),
-    minute: Number(get("minute")),
-    weekday: get("weekday"),
-  };
+export type PickupState = "scheduled" | "none" | "unconfirmed";
+export type PickupStatus = {
+  state: PickupState;
+  /** Short text for the corner tag. */
+  label: string;
+  /** One sentence on what it is based on. */
+  detail: string;
+  /** Pacific day it is about, YYYY-MM-DD. */
+  date: string;
+  /** "2:45 PM", only when scheduled. */
+  time: string | null;
+};
+
+const MS_PER_MINUTE = 60_000;
+const NOON_UTC_HOUR = 12;
+const dayFormat = new Intl.DateTimeFormat("en-US", {
+  timeZone: FEDEX_PICKUP.timeZone, hourCycle: "h23",
+  year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+});
+
+function pacific(at: number): { day: string; minutes: number } {
+  const parts = dayFormat.formatToParts(at);
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
+  return { day: `${get("year")}-${get("month")}-${get("day")}`, minutes: Number(get("hour")) * 60 + Number(get("minute")) };
 }
 
-function dateKeyFromLAParts(p: LAParts): string {
-  return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
+const noon = (day: string) => new Date(`${day}T${NOON_UTC_HOUR}:00:00Z`);
+function shiftDay(day: string, by: number): string {
+  const date = noon(day);
+  date.setUTCDate(date.getUTCDate() + by);
+  return date.toISOString().slice(0, 10);
 }
 
-export function getLADateKey(timestamp: number): string {
-  return dateKeyFromLAParts(getLAParts(new Date(timestamp)));
+const isRegularDay = (day: string) =>
+  (FEDEX_PICKUP.days as readonly number[]).includes(noon(day).getUTCDay()) && !FEDEX_HOLIDAYS.has(day);
+
+function lastRegularDay(before: string): string {
+  let day = shiftDay(before, -1);
+  while (!isRegularDay(day)) day = shiftDay(day, -1);
+  return day;
 }
 
-function isLAWeekday(weekday: string): boolean {
-  return weekday !== "Sat" && weekday !== "Sun";
-}
-
-function nextWeekdayDateKey(after: Date): string {
-  for (let i = 1; i <= 7; i++) {
-    const probe = new Date(after.getTime() + i * 24 * 60 * 60 * 1000);
-    const p = getLAParts(probe);
-    if (isLAWeekday(p.weekday)) return dateKeyFromLAParts(p);
+/** The moment a Pacific clock shows this day and minute. */
+export function pacificTime(day: string, minutes: number): number {
+  const wanted = Date.parse(`${day}T00:00:00Z`) + minutes * MS_PER_MINUTE;
+  let at = wanted;
+  // Twice, so a guess on the far side of a clock change settles.
+  for (let pass = 0; pass < 2; pass += 1) {
+    const shown = pacific(at);
+    at += wanted - (Date.parse(`${shown.day}T00:00:00Z`) + shown.minutes * MS_PER_MINUTE);
   }
-  return getLADateKey(after.getTime());
+  return at;
 }
 
-function weekdayFromDateKey(dateKey: string): string {
-  const parts = dateKey.split("-").map(Number);
-  const y = parts[0] ?? 1970;
-  const m = parts[1] ?? 1;
-  const d = parts[2] ?? 1;
-  // Noon UTC of the LA date lands solidly within the same LA calendar day for
-  // any UTC offset, so weekday lookup is safe regardless of DST.
-  const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
-  return getLAParts(dt).weekday;
+function clock(minutes: number): string {
+  const hour = Math.floor(minutes / 60);
+  return `${hour % 12 || 12}:${String(minutes % 60).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`;
 }
 
-// LA date (YYYY-MM-DD) on which we surface the pickup for a label purchased at
-// the given timestamp. By default this is FedEx's actual scheduled pickup day
-// (same-day if uploaded before 1:02 PM on a weekday, otherwise next business
-// day). Layered on top: a memory-aid override that shows any label uploaded
-// today on a weekday as "today's pickup" right up until the 4 PM LA pickup
-// time. The override falls away at 4 PM, at which point a 1 PM–4 PM upload
-// switches over to its real next-business-day slot.
-function computePickupDateKey(purchasedAt: number, now: Date): string {
-  const purchase = getLAParts(new Date(purchasedAt));
-  const purchaseDateKey = dateKeyFromLAParts(purchase);
-  const nowParts = getLAParts(now);
-  const todayKey = dateKeyFromLAParts(nowParts);
+export const PICKUP_TIME = clock(FEDEX_PICKUP.pickupMinutes);
+const CUTOFF = clock(FEDEX_PICKUP.cutoffMinutes);
+const NOT_CONFIRMED = "FedEx pickup not confirmed";
 
-  if (
-    purchaseDateKey === todayKey &&
-    isLAWeekday(nowParts.weekday) &&
-    nowParts.hour < PICKUP_TIME_HOUR_LA
-  ) {
-    return todayKey;
+export function unknownPickup(detail: string, now = Date.now()): PickupStatus {
+  return { state: "unconfirmed", label: NOT_CONFIRMED, detail, date: pacific(now).day, time: null };
+}
+
+export function pickupStatus(labels: readonly PickupLabel[], now = Date.now()): PickupStatus {
+  const today = pacific(now);
+  if (!isRegularDay(today.day)) {
+    return unknownPickup("The automatic pickup rule isn’t known for weekends or FedEx holidays.", now);
   }
+  const yesterday = shiftDay(today.day, -1);
+  // After a weekend or holiday, whether earlier labels carry over isn't known: only today's are sure.
+  const from = isRegularDay(yesterday) ? pacificTime(yesterday, FEDEX_PICKUP.cutoffMinutes) : pacificTime(today.day, 0) - 1;
+  const to = pacificTime(today.day, FEDEX_PICKUP.cutoffMinutes);
+  const lag = FEDEX_PICKUP.uploadLagMinutes * MS_PER_MINUTE;
+  const inside = (at: number) => at > from && at <= to;
+  // An uploaded label was bought at some point in the lag before its upload.
+  const certain = (label: PickupLabel) => inside(label.boughtAt) && (label.exact || label.boughtAt - lag > from);
+  const possible = (label: PickupLabel) => inside(label.boughtAt) || (!label.exact && inside(label.boughtAt - lag));
 
-  const cutoffMinutes =
-    PICKUP_CUTOFF_HOUR * 60 + PICKUP_CUTOFF_BUFFER_MINUTES;
-  const purchaseMinutes = purchase.hour * 60 + purchase.minute;
-  if (isLAWeekday(purchase.weekday) && purchaseMinutes < cutoffMinutes) {
-    return purchaseDateKey;
-  }
-  return nextWeekdayDateKey(new Date(purchasedAt));
-}
-
-// True once `now` is at/past 4 PM LA on the pickup day — the truck has come
-// and we drop the label so the next pending pickup can take over the badge.
-function hasPickupWindowClosed(pickupDateKey: string, now: Date): boolean {
-  const nowParts = getLAParts(now);
-  const nowDateKey = dateKeyFromLAParts(nowParts);
-  if (nowDateKey > pickupDateKey) return true;
-  if (nowDateKey < pickupDateKey) return false;
-  return nowParts.hour >= PICKUP_TIME_HOUR_LA;
-}
-
-export type FedExPickupStatus =
-  | { kind: "none" }
-  | { kind: "today"; purchasedAt: number; pickupDateKey: string }
-  | {
-      kind: "later";
-      purchasedAt: number;
-      pickupWeekday: string;
-      pickupDateKey: string;
-    };
-
-// Pick the next pending FedEx pickup from a list of label-purchase timestamps.
-// A pickup stays pending until 4 PM LA on its scheduled day; afterward the
-// label is treated as already collected.
-export function computeFedExPickupStatus(
-  purchasedAts: readonly number[],
-  now: Date = new Date()
-): FedExPickupStatus {
-  const pending: { purchasedAt: number; pickupDateKey: string }[] = [];
-  for (const ts of purchasedAts) {
-    const pickupDateKey = computePickupDateKey(ts, now);
-    if (!hasPickupWindowClosed(pickupDateKey, now)) {
-      pending.push({ purchasedAt: ts, pickupDateKey });
-    }
-  }
-  pending.sort(
-    (a, b) =>
-      a.pickupDateKey.localeCompare(b.pickupDateKey) ||
-      a.purchasedAt - b.purchasedAt
-  );
-  const next = pending[0];
-  if (!next) return { kind: "none" };
-
-  const todayKey = getLADateKey(now.getTime());
-  if (next.pickupDateKey === todayKey) {
+  const ours = labels.filter((label) => label.account === FEDEX_PICKUP.account);
+  if (ours.some((label) => !label.voided && certain(label))) {
     return {
-      kind: "today",
-      purchasedAt: next.purchasedAt,
-      pickupDateKey: next.pickupDateKey,
+      state: "scheduled", label: `FedEx pickup ${PICKUP_TIME}`, date: today.day, time: PICKUP_TIME,
+      detail: `Expected today: a FedEx ${FEDEX_PICKUP.account} label was made in time. FedEx doesn’t send a confirmation.`,
     };
   }
-  return {
-    kind: "later",
-    purchasedAt: next.purchasedAt,
-    pickupWeekday: weekdayFromDateKey(next.pickupDateKey),
-    pickupDateKey: next.pickupDateKey,
-  };
+  if (ours.some((label) => label.voided && possible(label))) {
+    return unknownPickup(`The FedEx ${FEDEX_PICKUP.account} label for today was voided.`, now);
+  }
+  if (ours.some(possible)) {
+    return unknownPickup(`A FedEx ${FEDEX_PICKUP.account} label was uploaded close to the ${CUTOFF} cutoff.`, now);
+  }
+  const carriedFrom = pacificTime(lastRegularDay(today.day), FEDEX_PICKUP.cutoffMinutes);
+  if (from > carriedFrom && ours.some((label) => !label.voided && label.boughtAt > carriedFrom && label.boughtAt <= from)) {
+    return unknownPickup(`A FedEx ${FEDEX_PICKUP.account} label was made over the weekend or holiday. Whether it brings a pickup today isn’t known.`, now);
+  }
+  if (labels.some((label) => label.account === null && !label.voided && possible(label))) {
+    return unknownPickup("A FedEx label was added, but it doesn’t show which account it was bought on.", now);
+  }
+  return today.minutes < FEDEX_PICKUP.cutoffMinutes
+    ? { state: "none", label: "No FedEx pickup yet", date: today.day, time: null,
+        detail: `No FedEx ${FEDEX_PICKUP.account} label is recorded for today. One made by ${CUTOFF} brings the ${PICKUP_TIME} pickup.` }
+    : { state: "none", label: "No FedEx pickup today", date: today.day, time: null,
+        detail: `No FedEx ${FEDEX_PICKUP.account} label is recorded as made by ${CUTOFF}. Pickups booked by hand aren’t included.` };
 }

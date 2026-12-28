@@ -4,6 +4,7 @@ import type { Db, Document } from "mongodb";
 import { getDb } from "@/app/api/db/connect";
 import { createAndStoreTracker } from "@/lib/easypost-tracking";
 import { pushEtsyTrackingForOrder } from "@/lib/etsy/sync-server";
+import { labelPurchaseStore } from "@/lib/label-purchases/store";
 import { cancelFedExShipment, purchaseFedExShipment } from "@/lib/fedex-api";
 import { deleteLabel, getNextLabelFilename, uploadLabel } from "@/lib/s3-client";
 import type { OrderTrackingInfo } from "@/typings/types";
@@ -15,8 +16,27 @@ import {
 import type { FedExVoidDeps } from "./fedex-void";
 import {
   PURCHASE_SOURCE_UPLOADED,
+  purchaseTrackingNumbers,
   type OrderPurchaseFields,
+  type PurchasedShipmentRecord,
+  type StoredPurchase,
 } from "./purchase-records";
+
+function logPickupRecordError(error: unknown) {
+  console.error(`Could not update the FedEx pickup record: ${error instanceof Error ? error.name : "unknown error"}`);
+}
+
+async function recordFedExPurchase(orderId: string, record: PurchasedShipmentRecord) {
+  for (const trackingNumber of record.trackingNumbers) {
+    await labelPurchaseStore().report({
+      trackingNumber, carrier: "FedEx", account: record.accountId ?? null, boughtAt: record.purchasedAt,
+      exact: true, orderId, voided: false, source: "report", savedAt: record.purchasedAt,
+    });
+  }
+}
+
+const markFedExVoided = async (purchase: StoredPurchase) =>
+  labelPurchaseStore().markVoided(purchaseTrackingNumbers(purchase), Date.now());
 
 const PURCHASE_LOCK_FIELD = "fedexPurchaseLockedAt";
 
@@ -128,6 +148,8 @@ export async function createFedExPurchaseDeps(): Promise<FedExPurchaseDeps> {
           },
         },
       ]);
+      // The purchase is already saved; the pickup tag must never make it look failed.
+      await recordFedExPurchase(orderId, record).catch(logPickupRecordError);
     },
     createLabelFilename: getNextLabelFilename,
     createId: randomUUID,
@@ -157,6 +179,7 @@ export async function createFedExVoidDeps(): Promise<FedExVoidDeps> {
         update.$unset = { purchasedShipment: "" };
       }
       await items.updateOne({ id: orderId }, update);
+      await markFedExVoided(plan.voided).catch(logPickupRecordError);
       if (plan.voided.labelFilename) {
         await items.updateOne(
           { id: orderId, labels: plan.voided.labelFilename },

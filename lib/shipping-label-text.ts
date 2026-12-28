@@ -114,7 +114,8 @@ export function textFromContentStream(content: string): string {
   return pieces.join(" ").replace(/\s+/g, " ").trim();
 }
 
-async function readPdfText(pdfBuffer: Buffer): Promise<string> {
+/** The text on each page, in order. Throws when the PDF can't be read. */
+export async function labelPageTexts(pdfBuffer: Buffer): Promise<string[]> {
   const pdf = await PDFDocument.load(pdfBuffer, { ignoreEncryption: true, updateMetadata: false });
   const pageTexts: string[] = [];
   for (const page of pdf.getPages()) {
@@ -129,7 +130,7 @@ async function readPdfText(pdfBuffer: Buffer): Promise<string> {
     }
     pageTexts.push(textFromContentStream(decoded.join("\n")));
   }
-  return pageTexts.join(" ");
+  return pageTexts;
 }
 
 function distinct(matches: Iterable<RegExpMatchArray>, group: number): string[] {
@@ -160,7 +161,7 @@ export function trackingFromLabelText(text: string): TrackingInfo | null {
 /** Never throws: any unreadable or unusual PDF just returns null. */
 export async function extractTrackingFromPdfText(pdfBuffer: Buffer): Promise<TrackingInfo | null> {
   try {
-    return trackingFromLabelText(await readPdfText(pdfBuffer));
+    return trackingFromLabelText((await labelPageTexts(pdfBuffer)).join(" "));
   } catch {
     return null;
   }

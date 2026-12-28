@@ -78,7 +78,10 @@ const RULES: readonly Rule[] = [
 
   { path: "/api/label-requests", allow: ["request-labels"] },
   { path: "/api/box-requests", allow: ["request-boxes"] },
-  { path: "/api/shipping/fedex-pickup-status", exact: true, allow: ["orders", "shipping"] },
+  // The corner tag is on every signed-in page.
+  { path: "/api/shipping/fedex-pickup-status", exact: true, methods: READ, allow: "anyone" },
+  { path: "/api/shipping/label-purchases", exact: true, allow: ["shipping"] },
+  { path: "/label-report", exact: true, allow: ["shipping"] },
   { path: "/api/shipping/fedex", allow: ["buy-labels"] },
   { path: "/api/shipping/labels", methods: READ, allow: ["orders", "shipping"] },
   { path: "/api/shipping/labels", allow: ["shipping"] },
