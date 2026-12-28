@@ -1,6 +1,8 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import { Download } from "lucide-react";
+import { DownloadAppLink } from "@/components/ui/DownloadAppLink";
 
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_TOO_MANY_REQUESTS = 429;
@@ -91,6 +93,10 @@ export default function AccessPage() {
             {submitting === "account" ? "Checking…" : "Sign in"}
           </button>
         </form>
+
+        <DownloadAppLink className="mt-6 flex items-center justify-center gap-2 text-sm text-sky-300 hover:underline">
+          <Download aria-hidden className="h-4 w-4" />Download app
+        </DownloadAppLink>
       </main>
     </div>
   );

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import {
   Calculator,
   CalendarDays,
+  Download,
   MessagesSquare,
   Share2,
   Printer,
@@ -26,6 +27,7 @@ import {
   NavMetricsBadges,
 } from "@/components/ui/NavStatusBadges";
 import { SawBladeIcon } from "@/components/ui/NavbarIcons";
+import { DownloadAppLink } from "@/components/ui/DownloadAppLink";
 import { NavbarLink } from "@/components/ui/NavbarLink";
 import { NavbarPrintMenu } from "@/components/ui/NavbarPrintMenu";
 import { NavbarSettingsMenu } from "@/components/ui/NavbarSettingsMenu";
@@ -267,6 +269,22 @@ export function Navbar({
                 Table Saw Dashboard
               </TooltipContent>
             </Tooltip>)}
+            <Tooltip delayDuration={300}>
+              <TooltipTrigger asChild>
+                <span className="block">
+                  <DownloadAppLink className="sidebar-action-btn">
+                    <Download aria-label="Download app" className={`${sidebarOpen ? "h-5 w-5" : "h-6 w-6"} flex-shrink-0`} />
+                    {sidebarOpen && <span className="ml-2">Download app</span>}
+                  </DownloadAppLink>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent
+                side="right"
+                className="py-1 leading-none -translate-y-[7px]"
+              >
+                Download app
+              </TooltipContent>
+            </Tooltip>
             <NavbarSettingsMenu
               sidebarOpen={sidebarOpen}
               onOpenSettings={onOpenSettings}

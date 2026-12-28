@@ -20,6 +20,8 @@ Revert the merge. The old site password works again; saved accounts are ignored.
 
 `app/manifest.ts` lets browsers install Tuesday on Mac and Windows. In Chrome or Edge, use the install button in the address bar. In Safari, use **File → Add to Dock**. Installed copies load the live site, so a deploy reaches them the next time they open.
 
+This is the website in a browser window. The downloadable apps are separate: see `docs/runbooks/app-downloads.md`.
+
 ## Buy label button
 
 Anyone with **Buy label button** turned on can ask for an order's label from its Shipping Labels window. The request waits in `label-requests-<mode>`. The admin's Mac takes it and passes it to the owner's Shipping chat, which buys the label. This server never buys it.

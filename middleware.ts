@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { canOpen, homePath, NO_ACCESS_PATH, type Viewer } from "@/lib/accounts/access-map";
 import { cachedAccountLookup, resolveViewer } from "@/lib/accounts/session";
+import { isDownloadPath } from "@/lib/app-downloads";
 import { SITE_ACCESS_COOKIE } from "@/lib/site-access";
 import { siteAccessSecret } from "@/lib/site-access-config";
 
@@ -27,6 +28,8 @@ export async function middleware(request: NextRequest) {
   if (
     path === "/access" ||
     path === "/api/site-access" ||
+    // Anyone may get the app. It holds no data until someone signs in.
+    isDownloadPath(path) ||
     (request.method === "POST" && PUBLIC_WEBHOOK_PATHS.has(path)) ||
     (request.method === "GET" && PUBLIC_READ_PATHS.has(path)) ||
     CRON_PATHS.has(path)

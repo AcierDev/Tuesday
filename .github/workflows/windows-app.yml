@@ -1,0 +1,75 @@
+name: Windows app
+
+# Builds the installer on Windows, installs it there and opens it. A windows-v* tag also publishes it.
+on:
+  push:
+    branches: ["**"]
+    tags: ["windows-v*"]
+    paths: ["windows/**", ".github/workflows/windows-app.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: windows
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: windows/package-lock.json
+
+      - run: npm ci
+
+      - run: npm test
+
+      - run: npm run build
+
+      - name: Install it and open the sign-in page
+        run: |
+          $setup = Get-ChildItem dist/Everwood-Setup-*.exe
+          Start-Process $setup.FullName -ArgumentList "/S" -Wait
+          $app = Join-Path $env:LOCALAPPDATA "Programs/everwood-windows/Everwood.exe"
+          if (-not (Test-Path $app)) { throw "Not installed at $app" }
+          $result = Join-Path $env:RUNNER_TEMP "self-check.json"
+          $run = Start-Process $app -ArgumentList "--self-check=$result" -Wait -PassThru
+          Get-Content $result
+          if ($run.ExitCode -ne 0) { throw "The app did not open the site." }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: everwood-windows
+          path: |
+            windows/dist/Everwood-Setup-*.exe
+            windows/dist/Everwood-Setup-*.exe.blockmap
+            windows/dist/latest.yml
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/windows-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: everwood-windows
+          path: release
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          test -f "release/Everwood-Setup-${TAG#windows-v}.exe"
+          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --title "Everwood for Windows ${TAG#windows-v}" --notes "Download it from https://everwoodpanel.com/download"
