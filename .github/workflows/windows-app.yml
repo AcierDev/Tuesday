@@ -45,6 +45,11 @@ jobs:
           Get-Content $result
           if ($run.ExitCode -ne 0) { throw "The app did not open the site." }
 
+      - name: Update the published version to this one, then this one to a newer one
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tests/update.ps1
+
       - uses: actions/upload-artifact@v4
         with:
           name: everwood-windows

@@ -4,7 +4,7 @@ const path = require("node:path");
 const { test } = require("node:test");
 const builder = require("../electron-builder.cjs");
 const { SITE } = require("../config.cjs");
-const { destination, usableBounds } = require("../policy.cjs");
+const { apiAddress, destination, screenFile, usableBounds } = require("../policy.cjs");
 
 test("only the dashboard opens in the main window", () => {
   assert.equal(destination(`${SITE}/orders`, SITE), "app");
@@ -30,7 +30,20 @@ test("a window saved on a missing screen opens in the normal place", () => {
 });
 
 test("the installer carries only the app's own files", () => {
-  assert.deepEqual([...builder.files].sort(), ["config.cjs", "main.cjs", "offline.html", "package.json", "policy.cjs"]);
+  assert.deepEqual([...builder.files].sort(), ["config.cjs", "main.cjs", "offline.html", "package.json", "policy.cjs", "preload.cjs", "screens/**"]);
   const root = readdirSync(path.join(__dirname, ".."));
   assert.ok(!root.some((name) => name.startsWith(".env")));
+});
+
+test("the screens can only ask the dashboard for its own data", () => {
+  assert.equal(apiAddress("/api/items?fields=a", SITE), `${SITE}/api/items?fields=a`);
+  for (const bad of ["https://example.com/api/x", "//example.com/api/x", "/orders", "/api/../access", "api/items", undefined, "/api/\\..\\..\\access"]) assert.equal(apiAddress(bad, SITE), null, String(bad));
+});
+
+test("the app's own address only opens its screens", () => {
+  const folder = path.resolve("screens");
+  assert.equal(screenFile("everwood://app/", folder), path.join(folder, "index.html"));
+  assert.equal(screenFile("everwood://app/assets/a.js", folder), path.join(folder, "assets", "a.js"));
+  assert.equal(screenFile("everwood://app/%2e%2e%2fmain.cjs", folder), null);
+  assert.equal(screenFile("everwood://app/..%2f..%2fsecrets.json", folder), null);
 });

@@ -1,25 +1,151 @@
-// Everwood for Windows: the dashboard in its own window, with its own saved sign-in and updates.
-// Nothing private is stored in the app. The website decides what each account can open.
-const { app, BrowserWindow, dialog, Menu, screen, session, shell } = require("electron");
+// Everwood for Windows: the inbox, orders and dashboard in one window, with its own saved sign-in and updates.
+// Nothing private is in the installer. The inbox opens only with a code from the owner's Mac. The website decides what each account can open.
+const { app, BrowserWindow, dialog, ipcMain, Menu, net, Notification, powerMonitor, protocol, safeStorage, screen, session, shell, WebContentsView } = require("electron");
 const { readFileSync, writeFileSync } = require("node:fs");
+const { readFile } = require("node:fs/promises");
 const path = require("node:path");
 const config = require("./config.cjs");
-const { destination, usableBounds } = require("./policy.cjs");
+const { apiAddress, destination, screenFile, usableBounds } = require("./policy.cjs");
 
 // Test copies can point at a local site. The installed app always uses the live one.
 const SITE = (!app.isPackaged && process.env.EVERWOOD_SITE) || config.SITE;
 const SELF_CHECK = process.argv.find((value) => value.startsWith("--self-check="))?.split("=")[1];
+/** Used by the build to try the unattended update without waiting for the computer to be idle. */
+const UPDATE_AT_ONCE = process.argv.includes("--update-at-once");
+const SCREENS = path.join(__dirname, "screens");
 const OFFLINE_PAGE = path.join(__dirname, "offline.html");
 const ABORTED = -3; // Chromium's code for a page load replaced by another one.
 const windowFile = () => path.join(app.getPath("userData"), "window.json");
 
+const secretsFile = () => path.join(app.getPath("userData"), "secrets.json");
+
 let main = null;
+/** The dashboard page shown inside the app, when there is one. */
+let page = null;
 let updater = null;
+let readyVersion = "";
+let newsAt = "";
 
 const WEB_PREFERENCES = { contextIsolation: true, sandbox: true, nodeIntegration: false, plugins: true };
 
 function openOutside(url) {
   void shell.openExternal(url).catch(() => undefined);
+}
+
+protocol.registerSchemesAsPrivileged([{ scheme: new URL(config.SCREENS).protocol.slice(0, -1), privileges: { standard: true, secure: true } }]);
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".ttf": "font/ttf" };
+async function serveScreen(request) {
+  const file = screenFile(request.url, SCREENS);
+  try {
+    return new Response(await readFile(file), { headers: { "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream" } });
+  } catch {
+    return new Response("Not found", { status: 404 });
+  }
+}
+
+// MARK: What the app's own screens may ask
+
+/** Encrypted by Windows for this person's account. */
+function readSecrets() {
+  try {
+    return JSON.parse(safeStorage.decryptString(readFileSync(secretsFile())));
+  } catch {
+    return {};
+  }
+}
+function writeSecrets(change) {
+  if (!safeStorage.isEncryptionAvailable()) throw new Error("Windows can't keep the key safe right now.");
+  writeFileSync(secretsFile(), safeStorage.encryptString(JSON.stringify({ ...readSecrets(), ...change })));
+}
+
+async function askSite(route, method, body) {
+  const url = apiAddress(route, SITE);
+  if (!url) throw new Error("Not a dashboard address.");
+  const answer = await net.fetch(url, {
+    method, credentials: "include", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(config.REQUEST_MS),
+    ...(body === undefined ? {} : { body, headers: { "Content-Type": "application/json" } }),
+  });
+  return { status: answer.status, text: await answer.text() };
+}
+
+function closePage() {
+  if (!page) return;
+  main?.contentView.removeChildView(page);
+  page.webContents.close();
+  page = null;
+}
+function showPage(route, { x, y, width, height }) {
+  const url = new URL(route, SITE);
+  if (url.origin !== new URL(SITE).origin) return;
+  const zoom = main.webContents.getZoomFactor();
+  const box = Object.fromEntries(Object.entries({ x, y, width, height }).map(([side, value]) => [side, Math.round(value * zoom)]));
+  if (page?.route === route) return page.setBounds(box);
+  closePage();
+  const view = Object.assign(new WebContentsView({ webPreferences: WEB_PREFERENCES }), { route });
+  page = view;
+  view.setBackgroundColor(config.BACKGROUND);
+  view.setBounds(box);
+  guard(view.webContents, { popup: false });
+  view.webContents.on("dom-ready", () => void view.webContents.insertCSS(config.PAGE_CSS));
+  view.webContents.on("did-navigate", (_event, address) => {
+    if (new URL(address).pathname === "/access") main?.webContents.send("expired");
+  });
+  view.webContents.on("did-fail-load", (_event, code, _text, address, isMainFrame) => {
+    if (isMainFrame && code !== ABORTED && !address.startsWith("file:")) void view.webContents.loadFile(OFFLINE_PAGE, { query: { site: url.href } });
+  });
+  main.contentView.addChildView(view);
+  void view.webContents.loadURL(url.href).catch(() => undefined);
+}
+
+/** Tells the person about a new message. Never who wrote or what. */
+function sawNews(at) {
+  const isNew = newsAt && at > newsAt;
+  newsAt = at > newsAt ? at : newsAt;
+  if (!isNew || main?.isFocused() || !Notification.isSupported()) return;
+  const alert = new Notification({ title: "New customer message", body: "Open Everwood to read it." });
+  alert.on("click", showMain);
+  alert.show();
+}
+
+const ACTIONS = {
+  readSecret: (name) => readSecrets()[name] ?? null,
+  saveSecret: (name, value) => writeSecrets({ [name]: value }),
+  removeSecret: (name) => writeSecrets({ [name]: undefined }),
+  request: askSite,
+  showPage,
+  hidePage: closePage,
+  reloadPage: () => page?.webContents.reload(),
+  pageBack: () => {
+    const history = page?.webContents.navigationHistory;
+    if (!history?.canGoBack()) return false;
+    history.goBack();
+    return true;
+  },
+  forgetSite: async () => {
+    closePage();
+    newsAt = "";
+    await session.defaultSession.clearStorageData({ origin: SITE });
+    await session.defaultSession.clearStorageData({ storages: ["cookies"] });
+    await session.defaultSession.clearCache();
+  },
+  openLink: (url) => { if (destination(url, SITE) !== "block" && url.startsWith("https:")) openOutside(url); },
+  sawNews,
+  installUpdate: () => { if (readyVersion) updater.quitAndInstall(true, true); },
+};
+function answerScreens() {
+  for (const [name, action] of Object.entries(ACTIONS)) {
+    ipcMain.handle(name, (event, ...values) => {
+      // Only the app's own screens, never a dashboard page or anything it opened.
+      if (event.senderFrame !== main?.webContents.mainFrame || !event.senderFrame.url.startsWith(`${config.SCREENS}/`)) throw new Error("Not allowed.");
+      return action(...values);
+    });
+  }
+}
+
+function showMain() {
+  if (!main) return;
+  if (main.isMinimized()) main.restore();
+  main.focus();
 }
 
 function guard(contents, { popup }) {
@@ -87,18 +213,17 @@ function createWindow() {
     show: !SELF_CHECK,
     autoHideMenuBar: true,
     backgroundColor: config.BACKGROUND,
-    webPreferences: WEB_PREFERENCES,
+    // Keeps looking for new messages while the window is minimized.
+    webPreferences: { ...WEB_PREFERENCES, preload: path.join(__dirname, "preload.cjs"), backgroundThrottling: false },
   });
   if (!SELF_CHECK && wasMaximized()) main.maximize();
   rememberBounds(main);
-  guard(main.webContents, { popup: false });
-  main.webContents.on("did-fail-load", (_event, code, _text, url, isMainFrame) => {
-    if (isMainFrame && code !== ABORTED && !url.startsWith("file:")) {
-      void main.loadFile(OFFLINE_PAGE, { query: { site: SITE } });
-    }
-  });
-  main.on("closed", () => { main = null; });
-  void main.loadURL(SITE).catch(() => undefined);
+  // The app's own screens never lead anywhere else.
+  main.webContents.on("will-navigate", (event) => event.preventDefault());
+  main.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  main.webContents.on("did-finish-load", () => { if (readyVersion) main.webContents.send("update", readyVersion); });
+  main.on("closed", () => { main = null; page = null; });
+  void main.loadURL(`${config.SCREENS}/`);
 }
 
 async function checkForUpdates(asked) {
@@ -120,14 +245,15 @@ function startUpdates() {
   ({ autoUpdater: updater } = require("electron-updater"));
   updater.autoInstallOnAppQuit = true;
   updater.on("error", () => undefined);
-  updater.on("update-downloaded", async ({ version }) => {
-    const { response } = await dialog.showMessageBox({
-      message: `Everwood ${version} is ready.`,
-      detail: "Restart now, or it installs when you close the app.",
-      buttons: ["Restart now", "Later"], defaultId: 0, cancelId: 1,
-    });
-    if (response === 0) updater.quitAndInstall();
+  // It installs when the app closes, when someone presses Update ready, or once nobody is around.
+  updater.on("update-downloaded", ({ version }) => {
+    readyVersion = version;
+    main?.webContents.send("update", version);
+    if (UPDATE_AT_ONCE) ACTIONS.installUpdate();
   });
+  setInterval(() => {
+    if (readyVersion && powerMonitor.getSystemIdleTime() >= config.UPDATE_IDLE_S) ACTIONS.installUpdate();
+  }, config.UPDATE_IDLE_CHECK_MS);
   void checkForUpdates(false);
   setInterval(() => void checkForUpdates(false), config.UPDATE_CHECK_MS);
 }
@@ -135,14 +261,14 @@ function startUpdates() {
 function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: "File", submenu: [
-      { label: "Print…", accelerator: "CmdOrCtrl+P", click: (_item, window) => window?.webContents?.print() },
+      { label: "Print…", accelerator: "CmdOrCtrl+P", click: (_item, window) => (window === main ? page ?? main : window)?.webContents.print() },
       { type: "separator" }, { role: "quit" },
     ] },
     { role: "editMenu" },
     { label: "View", submenu: [
-      { label: "Back", accelerator: "Alt+Left", click: () => main?.webContents.navigationHistory.goBack() },
-      { label: "Forward", accelerator: "Alt+Right", click: () => main?.webContents.navigationHistory.goForward() },
-      { role: "reload" }, { type: "separator" },
+      { label: "Back", accelerator: "Alt+Left", click: () => ACTIONS.pageBack() },
+      { label: "Forward", accelerator: "Alt+Right", click: () => page?.webContents.navigationHistory.goForward() },
+      { label: "Reload", accelerator: "CmdOrCtrl+R", click: () => (page ?? main)?.webContents.reload() }, { type: "separator" },
       { role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { type: "separator" }, { role: "togglefullscreen" },
     ] },
     { label: "Help", submenu: [
@@ -152,7 +278,7 @@ function buildMenu() {
   ]));
 }
 
-/** Used by the build: opens the sign-in page unseen, writes what loaded, and quits. */
+/** Used by the build: opens the sign-in screen unseen, asks the site one question, writes what happened, and quits. */
 function selfCheck() {
   const finish = (result, code) => {
     writeFileSync(SELF_CHECK, JSON.stringify({ version: app.getVersion(), ...result }));
@@ -160,11 +286,17 @@ function selfCheck() {
   };
   const timer = setTimeout(() => finish({ error: "timed out" }, 1), config.SELF_CHECK_MS);
   main.webContents.once("did-finish-load", async () => {
-    clearTimeout(timer);
-    const page = await main.webContents.executeJavaScript(
-      "({ title: document.title, agent: navigator.userAgent, pdf: navigator.pdfViewerEnabled, node: typeof require })");
-    const url = main.webContents.getURL();
-    finish({ url, ...page }, url.startsWith(SITE) ? 0 : 1);
+    try {
+      const shown = await main.webContents.executeJavaScript(`new Promise((done) => { const look = () => {
+        const field = document.querySelector("input[autocomplete=username]");
+        if (field) done({ title: document.title, signIn: true, node: typeof require }); else setTimeout(look, 100); }; look(); })`);
+      const answer = await main.webContents.executeJavaScript('window.everwood.request("/api/version", "GET")');
+      const safe = safeStorage.isEncryptionAvailable();
+      clearTimeout(timer);
+      finish({ ...shown, site: answer.status, safe }, answer.status === 200 && safe ? 0 : 1);
+    } catch (error) {
+      finish({ error: error.message }, 1);
+    }
   });
 }
 
@@ -173,11 +305,7 @@ if (!SELF_CHECK && !app.requestSingleInstanceLock()) {
 } else {
   app.setAppUserModelId(config.APP_ID);
   app.userAgentFallback = `${app.userAgentFallback} ${config.AGENT}/${app.getVersion()}`;
-  app.on("second-instance", () => {
-    if (!main) return;
-    if (main.isMinimized()) main.restore();
-    main.focus();
-  });
+  app.on("second-instance", showMain);
   app.on("window-all-closed", () => app.quit());
   void app.whenReady().then(() => {
     const allowed = (permission, origin) => config.PERMISSIONS.includes(permission) && new URL(origin).origin === new URL(SITE).origin;
@@ -185,6 +313,8 @@ if (!SELF_CHECK && !app.requestSingleInstanceLock()) {
       answer(URL.canParse(details.requestingUrl) && allowed(permission, details.requestingUrl));
     });
     session.defaultSession.setPermissionCheckHandler((_contents, permission, origin) => URL.canParse(origin) && allowed(permission, origin));
+    protocol.handle(new URL(config.SCREENS).protocol.slice(0, -1), serveScreen);
+    answerScreens();
     buildMenu();
     createWindow();
     if (SELF_CHECK) selfCheck();

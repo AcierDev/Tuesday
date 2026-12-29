@@ -7,7 +7,7 @@ module.exports = {
   copyright: "Everwood",
   directories: { buildResources: "assets", output: "dist" },
   // An explicit list, so nothing else in this folder can end up in a public download.
-  files: ["main.cjs", "policy.cjs", "config.cjs", "offline.html", "package.json"],
+  files: ["main.cjs", "preload.cjs", "screens/**", "policy.cjs", "config.cjs", "offline.html", "package.json"],
   electronLanguages: ["en-US"],
   electronFuses: {
     runAsNode: false,

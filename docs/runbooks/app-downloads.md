@@ -1,15 +1,19 @@
 # App downloads
 
-Last verified: December 28, 2026 (Windows 1.0.0 released; Mac app built and checked by Apple).
+Last verified: December 28, 2026 (Windows 2.0.0 released; Mac app built and checked by Apple).
 
 `/download` is public and offers the desktop apps. `lib/app-downloads.ts` decides which version people get, and installed Windows apps ask the same address for updates.
 
 ## Windows app
 
-`windows/` is the dashboard in its own window with its own saved sign-in, printing and updates. It has no customer inbox or mail setup, and nothing private is in the installer. Page changes reach it with a normal site deploy. Only changes in `windows/` need a new version.
+`windows/ui/` holds the app's own screens: Today, Inbox, Orders and Settings. They began as a copy of the phone app's screens (`Reply Queue/Phone/src` in the Everwood Inbox project), so carry fixes over both ways. The other pages are the dashboard's, shown inside the app. Those change with a normal site deploy. Changes in `windows/` need a new version.
+
+Nothing private is in the installer. The inbox opens only for an admin with the code from the owner's Mac (Mail setup, Show code, Copy code). It reads the same scrambled copy as the phone, and the Mac does the sending. Tasks and Custom orders exist only on the Mac.
+
+Installed apps look for a new version every hour and download it. It installs when the app closes, when someone presses **Update ready**, or after two hours with nobody at the computer. The numbers are in `windows/config.cjs`.
 
 1. Raise `version` in `windows/package.json` and `WINDOWS_VERSION` in `lib/app-downloads.ts` together. A test compares them.
-2. Push the branch. The **Windows app** workflow builds the installer, installs it on a clean Windows machine and opens the sign-in page.
+2. Push the branch. The **Windows app** workflow builds the installer, installs it on a clean Windows machine, opens it, updates the published version to it, and updates it to a pretend newer one.
 3. Push the tag `windows-v<version>`. The workflow publishes the files as a GitHub release.
 4. Merge to `main` only after the release exists, or the download button leads nowhere.
 

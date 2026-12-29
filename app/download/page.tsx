@@ -18,7 +18,7 @@ export default function DownloadPage() {
       <main className="w-full max-w-lg rounded-2xl border border-gray-700 bg-gray-900 p-6 shadow-xl sm:p-8">
         <h1 className="text-2xl font-semibold">Download Everwood</h1>
         <p className="mt-2 text-sm text-gray-400">
-          Orders, planner, labels and shared conversations in their own app. You need an Everwood account, and you see what your account includes.
+          Orders, planner, labels and shared conversations in their own app. The Windows app also has the owner&apos;s inbox. You need an Everwood account, and you see what your account includes.
         </p>
         <ul className="mt-6 space-y-3">
           {PLATFORMS.map(({ id, name, needs, Icon }) => {

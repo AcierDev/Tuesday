@@ -1,3 +1,4 @@
+const path = require("node:path");
 const { EXTERNAL_PROTOCOLS, POPUP_HOSTS } = require("./config.cjs");
 
 /** Where a link goes: "app", "browser" (the person's own browser) or "block". */
@@ -15,6 +16,20 @@ function destination(target, site, { popup = false } = {}) {
   return EXTERNAL_PROTOCOLS.includes(url.protocol) ? "browser" : "block";
 }
 
+/** The address of a request from the app's own screens, or null for anything but the dashboard's own data. */
+function apiAddress(path, site) {
+  if (typeof path !== "string" || !path.startsWith("/api/") || !URL.canParse(path, site)) return null;
+  const url = new URL(path, site);
+  return url.origin === new URL(site).origin && url.pathname.startsWith("/api/") ? url.href : null;
+}
+
+/** The file behind one of the app's own addresses, or null when it isn't in that folder. */
+function screenFile(address, folder) {
+  const { pathname } = new URL(address);
+  const file = path.join(folder, pathname === "/" ? "index.html" : decodeURIComponent(pathname));
+  return file.startsWith(folder + path.sep) ? file : null;
+}
+
 /** The saved window position, unless it is damaged or on a screen that is gone. */
 function usableBounds(saved, screens) {
   const numbers = saved && ["x", "y", "width", "height"].every((key) => Number.isInteger(saved[key]));
@@ -24,4 +39,4 @@ function usableBounds(saved, screens) {
   return visible ? { x: saved.x, y: saved.y, width: saved.width, height: saved.height } : null;
 }
 
-module.exports = { destination, usableBounds };
+module.exports = { apiAddress, destination, screenFile, usableBounds };
