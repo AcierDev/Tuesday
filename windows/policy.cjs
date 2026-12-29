@@ -23,6 +23,12 @@ function apiAddress(path, site) {
   return url.origin === new URL(site).origin && url.pathname.startsWith("/api/") ? url.href : null;
 }
 
+/** A name that is safe to suggest in a save window. */
+function fileName(name) {
+  const clean = String(name).replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").replace(/^\.+|[. ]+$/g, "").slice(0, 120);
+  return clean || "Everwood";
+}
+
 /** The file behind one of the app's own addresses, or null when it isn't in that folder. */
 function screenFile(address, folder) {
   const { pathname } = new URL(address);
@@ -39,4 +45,4 @@ function usableBounds(saved, screens) {
   return visible ? { x: saved.x, y: saved.y, width: saved.width, height: saved.height } : null;
 }
 
-module.exports = { apiAddress, destination, screenFile, usableBounds };
+module.exports = { apiAddress, destination, fileName, screenFile, usableBounds };

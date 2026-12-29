@@ -1,11 +1,11 @@
 // Everwood for Windows: the inbox, orders and dashboard in one window, with its own saved sign-in and updates.
 // Nothing private is in the installer. The inbox opens only with a code from the owner's Mac. The website decides what each account can open.
-const { app, BrowserWindow, dialog, ipcMain, Menu, net, Notification, powerMonitor, protocol, safeStorage, screen, session, shell, WebContentsView } = require("electron");
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, Notification, powerMonitor, protocol, safeStorage, screen, session, shell, WebContentsView } = require("electron");
 const { readFileSync, writeFileSync } = require("node:fs");
-const { readFile } = require("node:fs/promises");
+const { readFile, writeFile } = require("node:fs/promises");
 const path = require("node:path");
 const config = require("./config.cjs");
-const { apiAddress, destination, screenFile, usableBounds } = require("./policy.cjs");
+const { apiAddress, destination, fileName, screenFile, usableBounds } = require("./policy.cjs");
 
 // Test copies can point at a local site. The installed app always uses the live one.
 const SITE = (!app.isPackaged && process.env.EVERWOOD_SITE) || config.SITE;
@@ -33,8 +33,14 @@ function openOutside(url) {
 }
 
 protocol.registerSchemesAsPrivileged([{ scheme: new URL(config.SCREENS).protocol.slice(0, -1), privileges: { standard: true, secure: true } }]);
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".ttf": "font/ttf" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".ttf": "font/ttf", ".webp": "image/webp", ".mjs": "text/javascript" };
+/** The one sheet being printed, served from memory at its own address. */
+const PRINT_HOST = "print";
+let printing = "";
 async function serveScreen(request) {
+  if (new URL(request.url).host === PRINT_HOST) {
+    return new Response(printing, { headers: { "Content-Type": TYPES[".html"], "Content-Security-Policy": "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:" } });
+  }
   const file = screenFile(request.url, SCREENS);
   try {
     return new Response(await readFile(file), { headers: { "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream" } });
@@ -58,14 +64,89 @@ function writeSecrets(change) {
   writeFileSync(secretsFile(), safeStorage.encryptString(JSON.stringify({ ...readSecrets(), ...change })));
 }
 
-async function askSite(route, method, body) {
+async function askSite(route, method, body, { type, bearer, binary } = {}) {
   const url = apiAddress(route, SITE);
   if (!url) throw new Error("Not a dashboard address.");
+  const long = binary || body instanceof Uint8Array || (body !== undefined && type);
   const answer = await net.fetch(url, {
-    method, credentials: "include", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(config.REQUEST_MS),
-    ...(body === undefined ? {} : { body, headers: { "Content-Type": "application/json" } }),
+    method, credentials: "include", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(long ? config.LONG_REQUEST_MS : config.REQUEST_MS),
+    headers: { ...(body === undefined ? {} : { "Content-Type": type ?? "application/json" }), ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) },
+    ...(body === undefined ? {} : { body }),
   });
+  if (binary && answer.ok) return { status: answer.status, text: "", bytes: new Uint8Array(await answer.arrayBuffer()) };
   return { status: answer.status, text: await answer.text() };
+}
+
+/** Hears about other people's changes to orders as they happen. */
+let listening = null;
+function listen(on) {
+  if (!on) { listening?.abort(); listening = null; return; }
+  if (listening) return;
+  const stop = new AbortController();
+  listening = stop;
+  void (async () => {
+    while (!stop.signal.aborted) {
+      const idle = new AbortController();
+      let timer;
+      const alive = () => { clearTimeout(timer); timer = setTimeout(() => idle.abort(), config.CHANGES.idleMs); };
+      try {
+        alive();
+        const answer = await net.fetch(new URL(config.CHANGES.path, SITE).href, { credentials: "include", cache: "no-store", redirect: "error", signal: AbortSignal.any([stop.signal, idle.signal]) });
+        if (answer.ok) {
+          // Anything that changed while disconnected.
+          main?.webContents.send("changes");
+          const words = new TextDecoder();
+          for await (const part of answer.body) { alive(); if (words.decode(part, { stream: true }).includes("data:")) main?.webContents.send("changes"); }
+        }
+      } catch {
+        // Connects again below.
+      }
+      clearTimeout(timer);
+      await new Promise((done) => setTimeout(done, config.CHANGES.reconnectMs));
+    }
+  })();
+}
+
+/** Prints one page of the app's own HTML. A copy that isn't installed saves a PDF and never reaches a printer. */
+const POINTS = 72, MICRONS = 25_400;
+let printLine = Promise.resolve();
+function printHtml(html, { width, height, margin }) {
+  const work = printLine.then(async () => {
+    printing = String(html);
+    const sheet = new BrowserWindow({ show: false, webPreferences: { ...WEB_PREFERENCES, javascript: false } });
+    try {
+      const loaded = sheet.loadURL(`${new URL(config.SCREENS).protocol}//${PRINT_HOST}/`);
+      await Promise.race([loaded, new Promise((_done, fail) => setTimeout(() => fail(new Error("The page took too long to get ready.")), config.PRINT_LOAD_MS))]);
+      if (!app.isPackaged) {
+        const pdf = await sheet.webContents.printToPDF({ printBackground: true, pageSize: { width: width / POINTS, height: height / POINTS }, margins: { top: margin / POINTS, bottom: margin / POINTS, left: margin / POINTS, right: margin / POINTS } });
+        await writeFile(process.env.EVERWOOD_PRINT_TO || path.join(app.getPath("userData"), "last-print.pdf"), pdf);
+        return;
+      }
+      const microns = (points) => Math.round(points / POINTS * MICRONS);
+      await new Promise((done, fail) => sheet.webContents.print({ printBackground: true, pageSize: { width: microns(width), height: microns(height) }, margins: margin ? { marginType: "custom", top: margin, bottom: margin, left: margin, right: margin } : { marginType: "none" } },
+        (ok, reason) => (ok || /cancel/i.test(reason) ? done() : fail(new Error(reason)))));
+    } finally {
+      printing = "";
+      sheet.destroy();
+    }
+  });
+  printLine = work.catch(() => undefined);
+  return work;
+}
+
+async function saveFile(name, bytes) {
+  const { canceled, filePath } = await dialog.showSaveDialog(main, { defaultPath: path.join(app.getPath("downloads"), fileName(name)) });
+  if (canceled || !filePath) return false;
+  await writeFile(filePath, bytes);
+  return true;
+}
+
+/** A Windows alert. Pressing it opens the app and says which one it was. */
+function notify({ title, body, tag }) {
+  if (!Notification.isSupported()) return;
+  const alert = new Notification({ title: String(title), body: String(body) });
+  alert.on("click", () => { showMain(); if (tag) main?.webContents.send("alert", tag); });
+  alert.show();
 }
 
 function closePage() {
@@ -102,9 +183,7 @@ function sawNews(at) {
   const isNew = newsAt && at > newsAt;
   newsAt = at > newsAt ? at : newsAt;
   if (!isNew || main?.isFocused() || !Notification.isSupported()) return;
-  const alert = new Notification({ title: "New customer message", body: "Open Everwood to read it." });
-  alert.on("click", showMain);
-  alert.show();
+  notify({ title: "New customer message", body: "Open Everwood to read it.", tag: "inbox" });
 }
 
 const ACTIONS = {
@@ -112,6 +191,11 @@ const ACTIONS = {
   saveSecret: (name, value) => writeSecrets({ [name]: value }),
   removeSecret: (name) => writeSecrets({ [name]: undefined }),
   request: askSite,
+  listen,
+  print: printHtml,
+  saveFile,
+  notify,
+  copy: (text) => clipboard.writeText(String(text)),
   showPage,
   hidePage: closePage,
   reloadPage: () => page?.webContents.reload(),
@@ -123,12 +207,13 @@ const ACTIONS = {
   },
   forgetSite: async () => {
     closePage();
+    listen(false);
     newsAt = "";
     await session.defaultSession.clearStorageData({ origin: SITE });
     await session.defaultSession.clearStorageData({ storages: ["cookies"] });
     await session.defaultSession.clearCache();
   },
-  openLink: (url) => { if (destination(url, SITE) !== "block" && url.startsWith("https:")) openOutside(url); },
+  openLink: (url) => { if (url === config.SAW || (destination(url, SITE) !== "block" && /^(https|mailto):/.test(url))) openOutside(url); },
   sawNews,
   installUpdate: () => { if (readyVersion) updater.quitAndInstall(true, true); },
 };
@@ -212,6 +297,8 @@ function createWindow() {
     title: app.getName(),
     show: !SELF_CHECK,
     autoHideMenuBar: true,
+    titleBarStyle: "hidden",
+    ...(process.platform === "darwin" ? {} : { titleBarOverlay: config.TITLE_BAR }),
     backgroundColor: config.BACKGROUND,
     // Keeps looking for new messages while the window is minimized.
     webPreferences: { ...WEB_PREFERENCES, preload: path.join(__dirname, "preload.cjs"), backgroundThrottling: false },
@@ -222,7 +309,7 @@ function createWindow() {
   main.webContents.on("will-navigate", (event) => event.preventDefault());
   main.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   main.webContents.on("did-finish-load", () => { if (readyVersion) main.webContents.send("update", readyVersion); });
-  main.on("closed", () => { main = null; page = null; });
+  main.on("closed", () => { listen(false); main = null; page = null; });
   void main.loadURL(`${config.SCREENS}/`);
 }
 
@@ -258,18 +345,24 @@ function startUpdates() {
   setInterval(() => void checkForUpdates(false), config.UPDATE_CHECK_MS);
 }
 
+/** The Mac app's menus, with Ctrl in place of Command. */
 function buildMenu() {
+  const item = (label, name, accelerator) => ({ label, accelerator: accelerator && `CmdOrCtrl+${accelerator}`, click: () => main?.webContents.send("menu", name) });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: "File", submenu: [
-      { label: "Print…", accelerator: "CmdOrCtrl+P", click: (_item, window) => (window === main ? page ?? main : window)?.webContents.print() },
-      { type: "separator" }, { role: "quit" },
+      item("New task…", "new-task", "N"), item("Today", "today", "2"), item("Tasks", "tasks", "3"), item("Activity", "activity", "4"), item("Dashboard", "dashboard", "8"), item("Custom orders", "custom", "9"),
+      { type: "separator" }, item("Mail setup…", "setup", ","), item("Check for new messages", "reload", "R"), { type: "separator" }, { role: "quit" },
     ] },
     { role: "editMenu" },
+    { label: "Conversation", submenu: [
+      item("Search", "search", "F"), item("Previous thread", "previous", "Up"), item("Next thread", "next", "Down"), item("Mark as read", "read", "E"), item("Open original", "original", "O"),
+      item("All threads", "all", "0"), item("Inbox", "inbox", "1"),
+    ] },
+    { label: "Shops", submenu: [item("Shopify Inbox", "shop-shopify", "5"), item("EverwoodUS Messages", "shop-everwood", "6"), item("WoodForm Messages", "shop-woodform", "7")] },
     { label: "View", submenu: [
       { label: "Back", accelerator: "Alt+Left", click: () => ACTIONS.pageBack() },
-      { label: "Forward", accelerator: "Alt+Right", click: () => page?.webContents.navigationHistory.goForward() },
-      { label: "Reload", accelerator: "CmdOrCtrl+R", click: () => (page ?? main)?.webContents.reload() }, { type: "separator" },
-      { role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { type: "separator" }, { role: "togglefullscreen" },
+      { label: "Reload this page", accelerator: "CmdOrCtrl+Shift+R", click: () => (page ?? main)?.webContents.reload() }, { type: "separator" },
+      { role: "resetZoom", accelerator: "CmdOrCtrl+Shift+0" }, { role: "zoomIn" }, { role: "zoomOut" }, { type: "separator" }, { role: "togglefullscreen" },
     ] },
     { label: "Help", submenu: [
       { label: "Check for updates", click: () => void checkForUpdates(true) },

@@ -1,14 +1,16 @@
 # App downloads
 
-Last verified: December 28, 2026 (Windows 2.0.0 released; Mac app built and checked by Apple).
+Last verified: December 28, 2026 (Windows 2.1.0; Mac 3.39).
 
 `/download` is public and offers the desktop apps. `lib/app-downloads.ts` decides which version people get, and installed Windows apps ask the same address for updates.
 
 ## Windows app
 
-`windows/ui/` holds the app's own screens: Today, Inbox, Orders and Settings. They began as a copy of the phone app's screens (`Reply Queue/Phone/src` in the Everwood Inbox project), so carry fixes over both ways. The other pages are the dashboard's, shown inside the app. Those change with a normal site deploy. Changes in `windows/` need a new version.
+`windows/ui/` holds the app's own screens, built to match the Mac app (`Reply Queue/Mac` in the Everwood Inbox project) one for one. A change to a Mac screen needs the same change here. Only Shipping and Etsy settings is the website's own page, shown inside the app. Changes in `windows/` need a new version.
 
-Nothing private is in the installer. The inbox opens only for an admin with the code from the owner's Mac (Mail setup, Show code, Copy code). It reads the same scrambled copy as the phone, and the Mac does the sending. Tasks and Custom orders exist only on the Mac.
+Nothing private is in the installer. The inbox opens only for an admin with the code from the owner's Mac (Mail setup, Show code, Copy code). It reads the same scrambled copy as the phone. Tasks, Custom orders, Today and Mail setup come the same way, from Mac version 3.43 or newer. Their shapes are in `windows/ui/desk-types.ts`, which is a copy of the Mac project's `Phone/mac/desk-types.ts`, so keep the two the same. The Mac does the sending, the GPT work and the mail checks.
+
+The ready-made print labels and design pictures are packed into the app. A new one needs a new version.
 
 Installed apps look for a new version every hour and download it. It installs when the app closes, when someone presses **Update ready**, or after two hours with nobody at the computer. The numbers are in `windows/config.cjs`.
 

@@ -4,7 +4,7 @@ const path = require("node:path");
 const { test } = require("node:test");
 const builder = require("../electron-builder.cjs");
 const { SITE } = require("../config.cjs");
-const { apiAddress, destination, screenFile, usableBounds } = require("../policy.cjs");
+const { apiAddress, destination, fileName, screenFile, usableBounds } = require("../policy.cjs");
 
 test("only the dashboard opens in the main window", () => {
   assert.equal(destination(`${SITE}/orders`, SITE), "app");
@@ -46,4 +46,10 @@ test("the app's own address only opens its screens", () => {
   assert.equal(screenFile("everwood://app/assets/a.js", folder), path.join(folder, "assets", "a.js"));
   assert.equal(screenFile("everwood://app/%2e%2e%2fmain.cjs", folder), null);
   assert.equal(screenFile("everwood://app/..%2f..%2fsecrets.json", folder), null);
+});
+
+test("a suggested file name can't point at another folder", () => {
+  assert.equal(fileName("Label 12.pdf"), "Label 12.pdf");
+  assert.equal(fileName("../../a:b.pdf"), "_.._a_b.pdf");
+  assert.equal(fileName("..."), "Everwood");
 });

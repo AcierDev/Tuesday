@@ -7,7 +7,12 @@ module.exports = {
   SCREENS: "everwood://app",
   APP_ID: "com.everwood.studio.windows",
   BACKGROUND: "#020617",
-  WINDOW: { width: 1400, height: 900, minWidth: 940, minHeight: 600 },
+  /** The same sizes as the Mac app. */
+  WINDOW: { width: 1220, height: 790, minWidth: 1070, minHeight: 690 },
+  /** Windows draws its own buttons over this strip along the top. Same height as --strip in mac.css. */
+  TITLE_BAR: { color: "#00000000", symbolColor: "#b3bdcb", height: 30 },
+  /** The shop's table saw, on its own network. The only plain address the screens may open. */
+  SAW: "http://192.168.1.228",
   POPUP: { width: 900, height: 900 },
   /** Etsy's own sign-in page, opened from Shipping and Etsy settings, has to finish inside the app. */
   POPUP_HOSTS: ["www.etsy.com"],
@@ -17,6 +22,11 @@ module.exports = {
   PAGE_CSS: `aside.fixed.inset-y-0, div.fixed.bottom-3[class*="lg:hidden"] { display: none !important; }
     .lg\\:ml-64, .lg\\:ml-\\[4\\.25rem\\] { margin-left: 0 !important; }`,
   REQUEST_MS: 20_000,
+  /** Labels, uploads and answers that take the server longer. */
+  LONG_REQUEST_MS: 180_000,
+  /** Live changes to orders: when to connect again, and how long a silent connection counts as open. */
+  CHANGES: { path: "/api/items/changes", reconnectMs: 15_000, idleMs: 70_000 },
+  PRINT_LOAD_MS: 30_000,
   UPDATE_CHECK_MS: 60 * 60 * 1000,
   /** A downloaded update installs by itself once nobody has touched the computer for this long. */
   UPDATE_IDLE_S: 2 * 60 * 60,
