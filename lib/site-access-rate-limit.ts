@@ -50,6 +50,14 @@ export function createSiteAccessLimiter(limits: Limits = {
       clients.delete(client);
       clients.set(client, increment(existing, now));
     },
+    /** Takes back one recorded failure. */
+    undoFailure(client: string) {
+      if (total.count > 0) total = { ...total, count: total.count - 1 };
+      const entry = clients.get(client);
+      if (!entry) return;
+      if (entry.count > 1) clients.set(client, { ...entry, count: entry.count - 1 });
+      else clients.delete(client);
+    },
     recordSuccess(client: string) {
       clients.delete(client);
     },

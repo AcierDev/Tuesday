@@ -10,11 +10,13 @@ import { POST as share } from "../app/api/shared-conversations/route";
 import { DELETE as signOut, POST as signIn } from "../app/api/site-access/route";
 import { AREAS, canOpen, EMPLOYEE_DEFAULT_AREAS, homePath, type Area, type Viewer } from "../lib/accounts/access-map";
 import { createAccount, updateAccount } from "../lib/accounts/admin";
-import { ACCOUNT_TIMING } from "../lib/accounts/config";
+import { ACCOUNT_TIMING, SIGN_IN_LIMITS } from "../lib/accounts/config";
 import { hashPassword, verifyPassword } from "../lib/accounts/password";
-import { cachedAccountLookup, createAccountToken, renewedToken, resolveViewer } from "../lib/accounts/session";
+import { cachedAccountLookup, createAccountToken, renewedSession, resolveViewer } from "../lib/accounts/session";
 import { readSharedConversation } from "../lib/accounts/shared-conversations";
 import { memoryAccountStore, setAccountStoreForTests, type AccountStore } from "../lib/accounts/store";
+import { createSignInLimits } from "../lib/accounts/sign-in-limits";
+import { SITE_ACCESS_MAX_FAILURES_TOTAL } from "../lib/site-access-rate-limit";
 import { createAccessToken, SITE_ACCESS_COOKIE } from "../lib/site-access";
 import { config as middlewareConfig, middleware } from "../middleware";
 
@@ -127,7 +129,7 @@ test("signing in with a username opens only that account's pages", async () => {
   const response = await signIn(request("/api/site-access", { method: "POST", body: { username: " EMERY ", password: PASSWORD } }));
   assert.equal(response.status, 200);
   assert.equal((await response.json()).home, "/orders");
-  const cookie = (response.headers.get("set-cookie") ?? "").split(";")[0];
+  const cookie = (response.headers.get("set-cookie") ?? "").split(";")[0]!;
   assert.equal((await middleware(request("/api/items", { cookie }))).status, 200);
   assert.equal((await middleware(request("/api/messages", { cookie }))).status, 403);
   const page = await middleware(request("/messages", { cookie }));
@@ -191,7 +193,7 @@ test("an admin adds people and changes what they see; employees can't", async ()
   assert.deepEqual((await changed.json()).account.areas, ["orders", "stats"]);
 
   for (const body of [{ name: "Other", username: "EMERY", password: PASSWORD }, { name: "", username: "ok", password: PASSWORD },
-    { name: "A", username: "has space", password: PASSWORD }, { name: "A", username: "short", password: "short" },
+    { name: "A", username: "has space", password: PASSWORD }, { name: "A", username: "short", password: "abc" },
     { name: "A", username: "area", password: PASSWORD, areas: ["everything"] }, null]) {
     assert.equal((await addAccount(request("/api/accounts", { method: "POST", cookie, body }))).status, 400);
   }
@@ -255,13 +257,13 @@ test("a sign-in in use never runs out, and an unused one eventually does", async
   const person = { id: "abc", version: 3 };
   const start = Date.now();
   const token = await createAccountToken(person, SECRET, start);
-  assert.equal(await renewedToken(token, SECRET, start + ACCOUNT_TIMING.sessionRenewMs / 2), null);
+  assert.equal(await renewedSession(token, SECRET, start + ACCOUNT_TIMING.sessionRenewMs / 2), null);
   const later = start + ACCOUNT_TIMING.sessionMs - 1000;
-  const renewed = await renewedToken(token, SECRET, later);
-  assert.ok(renewed?.startsWith(`account.abc.3.${later + ACCOUNT_TIMING.sessionMs}.`));
-  assert.equal(await renewedToken(token, SECRET, start + ACCOUNT_TIMING.sessionMs + 1), null);
-  assert.equal(await renewedToken(token, "another-secret", later), null);
-  assert.equal(await renewedToken(await createAccessToken(SECRET, start), SECRET, later), null);
+  const renewed = await renewedSession(token, SECRET, later);
+  assert.ok(renewed?.token.startsWith(`account.abc.3.${later + ACCOUNT_TIMING.sessionMs}.`));
+  assert.equal(await renewedSession(token, SECRET, start + ACCOUNT_TIMING.sessionMs + 1), null);
+  assert.equal(await renewedSession(token, "another-secret", later), null);
+  assert.equal(await renewedSession(await createAccessToken(SECRET, start), SECRET, later), null);
 });
 
 test("checking who is signed in extends the sign-in, but not for someone turned off", async () => {
@@ -280,4 +282,95 @@ test("the people list names every access choice for the Mac app", async () => {
   const { areas } = await (await listAccounts(request("/api/accounts", { cookie }))).json();
   assert.deepEqual(areas.map((area: { id: string }) => area.id), AREAS.map((area) => area.id));
   assert.ok(areas.every((area: { label: string; detail: string }) => area.label && area.detail));
+});
+
+const SHORT = "ab1c";
+const makeStaff = () => createAccount(store, { name: "Shop Staff", username: "staff", password: SHORT });
+
+test("employees may use four characters; admins and new admins may not", async () => {
+  const cookie = await cookieFor(await makeAdmin());
+  const add = (body: object) => addAccount(request("/api/accounts", { method: "POST", cookie, body }));
+  assert.equal((await add({ name: "A", username: "three", password: "abc" })).status, 400);
+  assert.equal((await add({ name: "A", username: "boss", password: SHORT, role: "admin" })).status, 400);
+  const added = await add({ name: "Shop Staff", username: "staff", password: SHORT });
+  assert.equal(added.status, 201);
+  const { account } = await added.json();
+  assert.ok(!("shortPassword" in account));
+
+  const change = (body: object) => changeAccount(request(`/api/accounts/${account.id}`, { method: "PATCH", cookie, body }), context(account.id));
+  const refused = await change({ role: "admin" });
+  assert.equal(refused.status, 400);
+  assert.match((await refused.json()).error, /at least 8 characters.*Shop Staff/);
+  assert.equal((await change({ role: "admin", password: SHORT })).status, 400);
+  assert.equal((await change({ password: "zz9z" })).status, 200);
+  assert.equal((await change({ role: "admin" })).status, 400);
+  assert.equal((await change({ password: PASSWORD })).status, 200);
+  assert.equal((await change({ role: "admin" })).status, 200);
+  assert.equal((await change({ password: SHORT })).status, 400);
+  assert.equal((await change({ role: "employee", password: SHORT })).status, 200);
+  // The Mac app promotes with the role and a new password in one request.
+  assert.equal((await change({ role: "admin", password: PASSWORD })).status, 200);
+  const promoted = (await store.findById(account.id))!;
+  assert.deepEqual([promoted.role, promoted.shortPassword, await verifyPassword(PASSWORD, promoted.passwordHash)], ["admin", false, true]);
+});
+
+test("an account saved before short passwords still signs in and can become an admin", async () => {
+  client = 10;
+  const { shortPassword: _short, ...older } = await makeEmployee();
+  store = memoryAccountStore([older]);
+  setAccountStoreForTests(store);
+  assert.equal((await signIn(request("/api/site-access", { method: "POST", body: { username: "emery", password: PASSWORD } }))).status, 200);
+  assert.equal((await updateAccount(store, older.id, { role: "admin" }))?.role, "admin");
+});
+
+test("guessing one account from many addresses is stopped, but its own devices and other people still get in", async () => {
+  const staff = await makeStaff();
+  await makeEmployee();
+  const attempt = (address: number, username: string, password: string, cookie = "") => {
+    client = address;
+    return signIn(request("/api/site-access", { method: "POST", cookie, body: { username, password } }));
+  };
+  const first = await attempt(100, "staff", SHORT);
+  const device = first.headers.getSetCookie().find((value) => value.startsWith("tuesday_known_device_"))!.split(";")[0]!;
+  // Sent all at once, so none has finished when the next is checked.
+  const guesses = await Promise.all(Array.from({ length: 3 * SIGN_IN_LIMITS.maxFailuresPerAccount }, (_, index) => attempt(101 + index, "staff", "nope")));
+  assert.equal(guesses.filter(({ status }) => status === 401).length, SIGN_IN_LIMITS.maxFailuresPerAccount);
+  assert.equal((await attempt(140, "staff", SHORT)).status, 429);
+  assert.equal((await attempt(141, "emery", PASSWORD)).status, 200);
+  assert.equal((await attempt(142, "staff", SHORT, device)).status, 200);
+  assert.equal((await attempt(143, "staff", SHORT, `${device}0`)).status, 429);
+  // The mark opens nothing by itself, and a new password ends it and clears the count.
+  assert.equal(await resolveViewer(device.split("=")[1], SECRET, store), null);
+  await updateAccount(store, staff.id, { password: "zz9z" });
+  assert.equal((await attempt(144, "staff", "zz9z")).status, 200);
+});
+
+test("wrong tries on one account are capped for the day, known or not", () => {
+  for (const knownDevice of [false, true]) {
+    const limits = createSignInLimits();
+    const account = { id: "a", version: 1 };
+    let now = Date.now();
+    let counted = 0;
+    for (let window = 0; window < 10; window++) {
+      for (let index = 0; index < 20; index++) {
+        if (limits.begin({ client: `${window}-${index}`, username: "staff", account, knownDevice }, now).retryAfterMs === 0) counted++;
+      }
+      now += SIGN_IN_LIMITS.accountWindowMs;
+    }
+    assert.equal(counted, SIGN_IN_LIMITS.maxFailuresPerAccountPerDay);
+    assert.equal(limits.begin({ client: "later", username: "staff", account, knownDevice }, now + SIGN_IN_LIMITS.accountDayMs).retryAfterMs, 0);
+  }
+});
+
+test("right passwords use up no tries, and a flood elsewhere doesn't stop a known device", () => {
+  const limits = createSignInLimits();
+  const account = { id: "a", version: 1 };
+  for (let index = 0; index < 2 * SITE_ACCESS_MAX_FAILURES_TOTAL; index++) {
+    const attempt = limits.begin({ client: "shop", username: "staff", account });
+    assert.equal(attempt.retryAfterMs, 0);
+    attempt.succeed();
+  }
+  for (let index = 0; index < SITE_ACCESS_MAX_FAILURES_TOTAL; index++) limits.begin({ client: `c${index}`, username: `n${index}` });
+  assert.ok(limits.begin({ client: "shop", username: "staff", account }).retryAfterMs > 0);
+  assert.equal(limits.begin({ client: "shop", username: "staff", account, knownDevice: true }).retryAfterMs, 0);
 });

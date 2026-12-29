@@ -25,10 +25,10 @@ async function readAccountToken(token: string, secret: string, now: number): Pro
 }
 
 /** A longer-lasting copy of a sign-in that is in use, or null when it isn't due. Call only after the account checks out. */
-export async function renewedToken(token: string | undefined, secret: string, now = Date.now()): Promise<string | null> {
+export async function renewedSession(token: string | undefined, secret: string, now = Date.now()): Promise<{ token: string; id: string; version: number } | null> {
   const session = token ? await readAccountToken(token, secret, now) : null;
   if (!session || session.expiresAt - now > ACCOUNT_TIMING.sessionMs - ACCOUNT_TIMING.sessionRenewMs) return null;
-  return createAccountToken(session, secret, now);
+  return { token: await createAccountToken(session, secret, now), id: session.id, version: session.version };
 }
 
 export const viewerOf = (account: AccountRecord): Viewer => ({
@@ -78,8 +78,21 @@ export function cachedAccountLookup(source: () => AccountStore = accountStore, n
   };
 }
 
-export function sessionToken(request: Request): string | undefined {
-  const prefix = `${SITE_ACCESS_COOKIE}=`;
+const KNOWN_DEVICE_PREFIX = "device";
+export const knownDeviceCookie = (accountId: string) => `tuesday_known_device_${accountId}`;
+/** Marks a browser that has signed in to this account. It opens nothing, and a new password ends it. */
+export async function createKnownDeviceToken({ id, version }: Pick<AccountRecord, "id" | "version">, secret: string): Promise<string> {
+  const payload = `${KNOWN_DEVICE_PREFIX}.${id}.${version}`;
+  return `${payload}.${await signValue(payload, secret)}`;
+}
+export async function isKnownDevice(request: Request, account: Pick<AccountRecord, "id" | "version">, secret: string): Promise<boolean> {
+  const supplied = readCookie(request, knownDeviceCookie(account.id));
+  return !!supplied && !!secret && equalConstantTime(supplied, await createKnownDeviceToken(account, secret));
+}
+
+export const sessionToken = (request: Request) => readCookie(request, SITE_ACCESS_COOKIE);
+function readCookie(request: Request, name: string): string | undefined {
+  const prefix = `${name}=`;
   return (request.headers.get("cookie") ?? "").split(";").map((cookie) => cookie.trim())
     .find((cookie) => cookie.startsWith(prefix))?.slice(prefix.length);
 }

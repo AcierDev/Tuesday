@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { homePath } from "@/lib/accounts/access-map";
 import { fail, HTTP, NO_STORE } from "@/lib/accounts/http";
-import { setSessionCookie } from "@/lib/accounts/cookie";
-import { renewedToken, sessionToken, viewerFromRequest } from "@/lib/accounts/session";
+import { setKnownDeviceCookie, setSessionCookie } from "@/lib/accounts/cookie";
+import { createKnownDeviceToken, renewedSession, sessionToken, viewerFromRequest } from "@/lib/accounts/session";
 import { siteAccessSecret } from "@/lib/site-access-config";
 
 export const runtime = "nodejs";
@@ -16,8 +16,12 @@ export async function GET(request: Request) {
     if (!viewer) return fail("Sign in first.", HTTP_UNAUTHORIZED);
     const response = NextResponse.json({ viewer, home: homePath(viewer) }, { headers: NO_STORE });
     // People stay signed in for as long as they keep using it.
-    const renewed = await renewedToken(sessionToken(request), siteAccessSecret());
-    if (renewed) setSessionCookie(response, renewed);
+    const secret = siteAccessSecret();
+    const renewed = await renewedSession(sessionToken(request), secret);
+    if (renewed) {
+      setSessionCookie(response, renewed.token);
+      setKnownDeviceCookie(response, renewed.id, await createKnownDeviceToken(renewed, secret));
+    }
     return response;
   } catch {
     return fail("Could not check your sign-in.", HTTP.unavailable);

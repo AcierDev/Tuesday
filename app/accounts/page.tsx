@@ -75,8 +75,8 @@ function AddPerson({ onAdded, onCancel }: { onAdded: () => void; onCancel: () =>
         <div><Label htmlFor="new-username">Username</Label>
           <Input id="new-username" required autoComplete="off" autoCapitalize="none" value={username} onChange={(event) => setUsername(event.target.value)} /></div>
         <div><Label htmlFor="new-password">Password</Label>
-          <Input id="new-password" type="password" required autoComplete="new-password" minLength={ACCOUNT_LIMITS.minPasswordLength}
-            placeholder={`${ACCOUNT_LIMITS.minPasswordLength} characters or more`} value={password} onChange={(event) => setPassword(event.target.value)} /></div>
+          <Input id="new-password" type="password" required autoComplete="new-password" minLength={ACCOUNT_LIMITS.minPasswordLength.employee}
+            placeholder={`${ACCOUNT_LIMITS.minPasswordLength.employee} characters or more`} value={password} onChange={(event) => setPassword(event.target.value)} /></div>
       </div>
       <h3 className="mb-3 mt-5 text-xs font-semibold uppercase tracking-wide text-gray-400">Can see</h3>
       <AccessSwitches idPrefix="new" areas={areas} onChange={setAreas} />
@@ -139,7 +139,8 @@ function Person({ account, isYou, onChanged }: { account: AccountSummary; isYou:
         }}>
           <div className="min-w-56"><Label htmlFor={`${account.id}-password`}>New password</Label>
             <Input id={`${account.id}-password`} type="password" autoFocus required autoComplete="new-password"
-              minLength={ACCOUNT_LIMITS.minPasswordLength} value={password} onChange={(event) => setPassword(event.target.value)} /></div>
+              minLength={ACCOUNT_LIMITS.minPasswordLength[account.role]}
+              placeholder={`${ACCOUNT_LIMITS.minPasswordLength[account.role]} characters or more`} value={password} onChange={(event) => setPassword(event.target.value)} /></div>
           <Button type="submit" disabled={busy}>Save</Button>
         </form>
       )}

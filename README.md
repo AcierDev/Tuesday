@@ -45,7 +45,8 @@ Tests do not load `.env.local`.
 The site code defaults to `DEFAULT_SITE_ACCESS_PASSWORD` in `lib/site-access-config.ts`;
 `SITE_ACCESS_PASSWORD` overrides it. `SITE_ACCESS_SECRET` (cookie signing) is required;
 if it is missing, access stays locked. Wrong guesses are rate-limited per IP
-(`lib/site-access-rate-limit.ts`). A successful entry is remembered for
+and overall (`lib/site-access-rate-limit.ts`), and per account (`SIGN_IN_LIMITS` in
+`lib/accounts/config.ts`). A successful entry is remembered for
 `SITE_ACCESS_DURATION_DAYS` (`lib/site-access.ts`).
 
 ## Deploy

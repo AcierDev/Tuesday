@@ -6,6 +6,8 @@ export type AccountRecord = {
   /** Lowercase; unique. */
   username: string;
   passwordHash: string;
+  /** The password is too short for an admin. Missing on accounts from when every password was long enough. */
+  shortPassword?: boolean;
   role: Role;
   areas: Area[];
   active: boolean;
@@ -14,7 +16,7 @@ export type AccountRecord = {
   createdAt: string;
   updatedAt: string;
 };
-export type AccountChanges = Partial<Pick<AccountRecord, "name" | "passwordHash" | "role" | "areas" | "active" | "version">>;
+export type AccountChanges = Partial<Pick<AccountRecord, "name" | "passwordHash" | "shortPassword" | "role" | "areas" | "active" | "version">>;
 export type AccountSettings = { sharedPassword: boolean };
 
 export interface AccountStore {

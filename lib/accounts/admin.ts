@@ -10,8 +10,8 @@ const USERNAME_PATTERN = /^[a-z0-9][a-z0-9._@+-]*$/;
 /** Shown to the person as is. */
 export class AccountInputError extends Error {}
 
-export type AccountSummary = Omit<AccountRecord, "passwordHash" | "version">;
-export function summarize({ passwordHash: _hash, version: _version, ...account }: AccountRecord): AccountSummary {
+export type AccountSummary = Omit<AccountRecord, "passwordHash" | "shortPassword" | "version">;
+export function summarize({ passwordHash: _hash, shortPassword: _short, version: _version, ...account }: AccountRecord): AccountSummary {
   return account;
 }
 
@@ -33,9 +33,11 @@ function readUsername(value: unknown): string {
   }
   return username;
 }
-function readPassword(value: unknown): string {
-  if (typeof value !== "string" || value.length < ACCOUNT_LIMITS.minPasswordLength) {
-    throw new AccountInputError(`Use a password of at least ${ACCOUNT_LIMITS.minPasswordLength} characters.`);
+const tooShortForAdmin = (password: string) => password.length < ACCOUNT_LIMITS.minPasswordLength.admin;
+function readPassword(value: unknown, role: Role): string {
+  const shortest = ACCOUNT_LIMITS.minPasswordLength[role];
+  if (typeof value !== "string" || value.length < shortest) {
+    throw new AccountInputError(`Use a password of at least ${shortest} characters${role === "admin" ? " for an admin" : ""}.`);
   }
   if (value.length > ACCOUNT_LIMITS.maxPasswordLength) throw new AccountInputError("That password is too long.");
   return value;
@@ -52,10 +54,10 @@ function readAreas(value: unknown): Area[] {
 export async function createAccount(store: AccountStore, input: unknown, now = new Date()): Promise<AccountRecord> {
   const { name, username, password, role = "employee", areas = EMPLOYEE_DEFAULT_AREAS } = fields(input);
   const details = { name: readName(name), username: readUsername(username), role: readRole(role), areas: readAreas(areas) };
-  const secret = readPassword(password);
+  const secret = readPassword(password, details.role);
   if ((await store.list()).length >= ACCOUNT_LIMITS.maxAccounts) throw new AccountInputError("There are too many accounts.");
   const at = now.toISOString();
-  const account: AccountRecord = { id: randomUUID(), ...details, passwordHash: await hashPassword(secret),
+  const account: AccountRecord = { id: randomUUID(), ...details, passwordHash: await hashPassword(secret), shortPassword: tooShortForAdmin(secret),
     active: true, version: FIRST_VERSION, createdAt: at, updatedAt: at };
   if (!(await store.insert(account))) throw new AccountInputError("That username is already taken.");
   return account;
@@ -80,8 +82,12 @@ export async function updateAccount(store: AccountStore, id: string, input: unkn
     changes.active = requested.active;
   }
   if ("password" in requested) {
-    changes.passwordHash = await hashPassword(readPassword(requested.password));
+    const secret = readPassword(requested.password, changes.role ?? account.role);
+    changes.passwordHash = await hashPassword(secret);
+    changes.shortPassword = tooShortForAdmin(secret);
     changes.version = account.version + 1;
+  } else if (changes.role === "admin" && account.shortPassword) {
+    throw new AccountInputError(`Admins need a password of at least ${ACCOUNT_LIMITS.minPasswordLength.admin} characters. Set a new password for ${account.name} first.`);
   }
   if (changes.role === "employee" || changes.active === false) await keepAnAdmin(store, account);
   return store.update(id, changes, now.toISOString());

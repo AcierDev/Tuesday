@@ -1,5 +1,6 @@
 export const ACCOUNT_LIMITS = {
-  minPasswordLength: 8,
+  /** Admins see everything and manage people, so theirs stays longer. */
+  minPasswordLength: { admin: 8, employee: 4 },
   maxPasswordLength: 200,
   maxNameLength: 60,
   minUsernameLength: 2,
@@ -19,6 +20,17 @@ export const ACCOUNT_TIMING = {
   lookupTimeoutMs: 4_000,
   /** How often an open tab checks its own access. */
   viewerRefreshMs: 60_000,
+} as const;
+
+/**
+ * Wrong tries allowed for one account across all addresses. These, not the password
+ * length, are what keep a 4-character password from being guessed.
+ */
+export const SIGN_IN_LIMITS = {
+  accountWindowMs: 15 * 60 * 1000,
+  maxFailuresPerAccount: 10,
+  accountDayMs: DAY_MS,
+  maxFailuresPerAccountPerDay: 30,
 } as const;
 
 export const SHARED_CONVERSATION_LIMITS = {

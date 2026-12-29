@@ -5,6 +5,13 @@ Last verified: December 22, 2026. Tested with made-up people; live since the sam
 - `lib/accounts/access-map.ts` decides who opens what. Anything not listed there is admin-only, and `tests/accounts.test.ts` fails when a new page or API has no decision.
 - The old site password keeps working, with everything except `/accounts`, until an admin turns it off there.
 
+## Passwords and wrong tries
+
+- Employees may use a shorter password than admins (`minPasswordLength` in `lib/accounts/config.ts`). Someone with a short one needs a longer password before they can be made an admin.
+- Wrong tries are limited per address, overall and per account (`SIGN_IN_LIMITS`, same file). The account limit has a short window and a daily one.
+- Blocking an account only stops new sign-ins. Anyone already signed in stays in, and a browser that has signed in to that account before is counted separately, so a stranger can't shut it out.
+- To let someone in sooner, set a new password for them. That starts a fresh count.
+
 ## Going live
 
 1. Merge to `main` and wait for the host to rebuild (`GET /api/version` shows the commit).
