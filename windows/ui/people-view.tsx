@@ -90,6 +90,12 @@ export function PeopleView() {
 }
 const Switch = ({ name, on, disabled, set }: { name: string; on: boolean; disabled?: boolean; set: (on: boolean) => void }) => <span aria-label={name} role="group"><Toggle on={on} disabled={disabled} onChange={set} /></span>;
 
+/** Sending to customers stays a separate press, even with everything on. */
+const SEND = "mac-send";
+function ShowEverything({ on, disabled, set }: { on: string[]; disabled?: boolean; set: (areas: string[]) => void }) {
+  const all = desk.areas.map((area) => area.id).filter((id) => id !== SEND), full = all.length > 0 && all.every((id) => on.includes(id));
+  return <H gap={12}><T size={12.5} color={C.quiet}>{!full ? "Turn everything on, then switch off what they shouldn’t see." : on.includes(SEND) ? "Sees everything and can answer customers." : "Sees everything. Sending replies is a separate switch."}</T><Spacer /><Button disabled={disabled || full} onClick={() => set([...new Set([...on, ...all])].sort())}>Show everything</Button></H>;
+}
 const AccessList = ({ on, disabled, set }: { on: string[]; disabled?: boolean; set: (areas: string[]) => void }) => <div class="people-access">{desk.areas.map((area) => <H key={area.id} gap={10} align="start"><V gap={1}><T size={13.5} weight={500}>{area.label}</T><T size={12} color={C.quiet}>{area.detail}</T></V><Spacer />
   <span class="people-switch"><Switch name={area.label} on={on.includes(area.id)} disabled={disabled} set={(yes) => set(yes ? [...on, area.id].sort() : on.filter((one) => one !== area.id))} /></span></H>)}</div>;
 
@@ -106,7 +112,7 @@ function PersonCard({ person }: { person: Person }) {
       {!you && <>{admin ? action("Make employee", () => void desk.change(person, { role: "employee" })) : action("Make admin", () => ask(true))}{action(person.active ? "Turn off" : "Turn on", () => void desk.change(person, { active: !person.active }))}{action("Remove", () => setRemoving(true), BAD)}</>}</H>
     {password !== null && <H gap={8}><Field key={String(promoting)} type="password" label={`New password, ${leastFor(strict)} characters or more`} value={password} onInput={setPassword} onEnter={() => void save()} style={{ flex: "0 1 320px" }} />
       <Button disabled={!!wrong || busy} onClick={() => void save()}>{promoting ? "Make admin" : "Save"}</Button><T size={12.5} color={wrong ? WARN : C.quiet}>{wrong || "Other devices will need it."}</T></H>}
-    <HRule />{admin ? <T size={13.5} color={C.quiet}>Sees everything and manages people.</T> : <AccessList on={person.areas} disabled={busy} set={(areas) => void desk.change(person, { areas })} />}
+    <HRule />{admin ? <T size={13.5} color={C.quiet}>Sees everything and manages people.</T> : <><ShowEverything on={person.areas} disabled={busy} set={(areas) => void desk.change(person, { areas })} /><AccessList on={person.areas} disabled={busy} set={(areas) => void desk.change(person, { areas })} />{person.areas.some((id) => id.startsWith("mac-")) && <T size={12.5} color={C.quiet}>To see the Mac’s sections, their computer needs a code once. On your Mac, press Connect their computer here.</T>}</>}
     {removing && <Confirm title={`Remove ${person.name}?`} text="They’re signed out everywhere within a few seconds. This can’t be undone. To keep the account for later, use Turn off instead." action="Remove" danger onYes={() => void desk.remove(person)} onClose={() => setRemoving(false)} />}</Glass>;
 }
 
@@ -118,6 +124,6 @@ function AddPerson() {
   return <Sheet label="Add Person" w={SHEET.width} h={SHEET.height} pad={22} onClose={close}><V grow gap={15}><PageTitle>Add Person</PageTitle>
     <H gap={12}>{field("Name", <Field label="Name" placeholder="" focus value={name} onInput={setName} />)}{field("Username", <Field label="Username" placeholder="" value={username} onInput={setUsername} />)}{field("Password", <Field label="Password" type="password" placeholder={`${leastFor(admin)}+ characters`} value={password} onInput={setPassword} />)}</H>
     <H><PillSwitch options={[{ value: "employee", name: "Employee" }, { value: "admin", name: "Admin" }]} selected={admin ? "admin" : "employee"} pick={(one) => setAdmin(one === "admin")} /></H>
-    {admin ? <T size={13.5} color={CAUTION}>Sees everything, including your messages on a Mac that has them, and manages people.</T> : <><Tiny>Can see</Tiny><AccessList on={areas} set={setAreas} /></>}<Spacer />
+    {admin ? <T size={13.5} color={CAUTION}>Sees everything, including your messages on a Mac that has them, and manages people.</T> : <><ShowEverything on={areas} set={setAreas} /><Tiny>Can see</Tiny><AccessList on={areas} set={setAreas} /></>}<Spacer />
     <H gap={10}><T size={13} color={WARN}>{missing || problem}</T><Spacer /><Button cancel onClick={close}>Cancel</Button><Button main disabled={!!missing || busy} onClick={() => void desk.add(name.trim(), username.trim(), password, admin, areas).then((saved) => { if (saved) close(); })}>{admin ? "Add admin" : "Add employee"}</Button></H></V></Sheet>;
 }

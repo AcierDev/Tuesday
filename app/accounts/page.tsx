@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { AREAS, EMPLOYEE_DEFAULT_AREAS, type Area } from "@/lib/accounts/access-map";
+import { AREAS, EMPLOYEE_DEFAULT_AREAS, EVERYTHING, type Area } from "@/lib/accounts/access-map";
 import type { AccountSummary } from "@/lib/accounts/admin";
 import { ACCOUNT_LIMITS } from "@/lib/accounts/config";
 import { useViewerStore } from "@/stores/useViewerStore";
@@ -28,8 +28,13 @@ const explain = (error: unknown) => showErrorToast(error instanceof Error ? erro
 function AccessSwitches({ areas, disabled, onChange, idPrefix }: {
   areas: Area[]; disabled?: boolean; onChange: (areas: Area[]) => void; idPrefix: string;
 }) {
+  const all = EVERYTHING.every((area) => areas.includes(area));
   return (
     <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+      <div className="flex items-center justify-between gap-3 border-b border-gray-800 pb-3 sm:col-span-2">
+        <span className="text-sm text-gray-400">{all ? areas.includes("mac-send") ? "Sees everything and can answer customers." : "Sees everything. Sending replies is a separate switch." : "Start with everything, then turn off what they shouldn't see."}</span>
+        <Button type="button" size="sm" variant="outline" disabled={disabled || all} onClick={() => onChange([...new Set([...areas, ...EVERYTHING])])}>Show everything</Button>
+      </div>
       {AREAS.map((area) => {
         const id = `${idPrefix}-${area.id}`;
         return (

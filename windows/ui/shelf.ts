@@ -45,6 +45,13 @@ export class Shelf {
     work.objectStore(FILES).put(sealed, `${generation}:${id}`);
     await finished(work);
   }
+  /** Removes these items and every kept file. */
+  async forget(ids: string[]) {
+    const work = (await this.open()).transaction([ITEMS, FILES], "readwrite");
+    for (const id of ids) work.objectStore(ITEMS).delete(id);
+    work.objectStore(FILES).clear();
+    await finished(work);
+  }
   async clear() {
     const work = (await this.open()).transaction([ITEMS, META, FILES], "readwrite");
     for (const name of [ITEMS, META, FILES]) work.objectStore(name).clear();

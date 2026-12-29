@@ -9,7 +9,7 @@ import { Button, C, H, MenuLayer, PanelEdge, T, V, Field, hex } from "./kit.tsx"
 import { mac } from "./mac-data.ts";
 import { useModel, useSaved } from "./model.ts";
 import { onAlert, onExpired, onMenu, openLink, updates } from "./native.ts";
-import { nav, ordersScreen, type Page } from "./nav.ts";
+import { nav, opens, ordersScreen, type Page } from "./nav.ts";
 import { SideRail } from "./rail.tsx";
 import { ActivityPanel, SetupPanel } from "./setup-view.tsx";
 import { inbox, stateOf } from "./shelves.ts";
@@ -44,26 +44,26 @@ function Everything() {
     onMenu((name) => {
       const current = nav.page === "inbox" ? inbox.current() : undefined, shelf = (one: "all" | "inbox") => { inbox.open(one); nav.go("inbox"); };
       if (name === "today" || name === "tasks" || name === "custom" || name === "dashboard") nav.go(name);
-      else if (name === "activity" || name === "setup") setSheet(name);
-      else if (name === "new-task") setSheet("task");
+      else if (name === "setup" || (name === "activity" && store.sees("inbox"))) setSheet(name);
+      else if (name === "new-task") { if (store.sees("tasks")) setSheet("task"); }
       else if (name === "all" || name === "inbox") shelf(name);
       else if (name === "reload") { store.wake(); board.refresh(); }
       else if (name === "previous" || name === "next") { if (nav.page === "inbox") inbox.step(name === "next" ? 1 : -1); }
       else if (name === "read") { if (current && ["ready", "needs", "alert"].includes(stateOf(current))) inbox.mark(current, "read"); }
       else if (name === "original") { if (current?.link) openLink(current.link); }
-      else if (name === "search") { if (nav.page === "dashboard") { nav.open("Orders"); ordersScreen.set({ find: ordersScreen.find + 1 }); } else { if (nav.page !== "inbox") shelf("all"); inbox.set({ find: inbox.find + 1 }); } }
+      else if (name === "search") { if (nav.page === "dashboard") { nav.open("Orders"); ordersScreen.set({ find: ordersScreen.find + 1 }); } else if (store.sees("inbox")) { if (nav.page !== "inbox") shelf("all"); inbox.set({ find: inbox.find + 1 }); } }
       else if (SHOPS[name]) openLink(SHOPS[name]);
     });
   }, []);
   const views: [Page, () => preact.ComponentChildren][] = [["dashboard", () => <Dashboard />], ["today", () => <TodayView onSetup={onSetup} onActivity={() => setSheet("activity")} />], ["tasks", () => <TasksView onSetup={onSetup} />], ["custom", () => <CustomOrdersView onSetup={onSetup} />], ["inbox", () => <InboxView room={window_ - width} onSetup={onSetup} />]];
   return <><SideRail width={width} update={update} onActivity={() => setSheet("activity")} onSetup={onSetup} onUpdate={() => void updates.install()} /><PanelEdge width={width} shown={width} range={RAIL} standard={RAIL_WIDTH} onChange={setSaved} />
-    <div class="grow" style={{ position: "relative" }}>{views.filter(([name]) => name === page || visited.includes(name)).map(([name, view]) => <Kept key={name} shown={name === page}>{view()}</Kept>)}</div>
-    {sheet === "activity" && <ActivityPanel onClose={() => setSheet("")} />}{sheet === "setup" && <SetupPanel onClose={() => setSheet("")} />}{sheet === "task" && <TaskEditor thread={nav.page === "inbox" ? inbox.current() : undefined} onClose={() => setSheet("")} />}</>;
+    <div class="grow" style={{ position: "relative" }}>{views.filter(([name]) => opens(name) && (name === page || visited.includes(name))).map(([name, view]) => <Kept key={name} shown={name === page}>{view()}</Kept>)}</div>
+    {sheet === "activity" && store.sees("inbox") && <ActivityPanel onClose={() => setSheet("")} />}{sheet === "setup" && <SetupPanel onClose={() => setSheet("")} />}{sheet === "task" && store.sees("tasks") && <TaskEditor thread={nav.page === "inbox" ? inbox.current() : undefined} onClose={() => setSheet("")} />}</>;
 }
 function Root() {
   useModel(store);
   const ready = store.ready && store.viewer;
-  return <>{!store.ready ? <H grow justify="center"><img src="./icon.png" alt="" width="72" height="72" /></H> : !store.viewer ? <SignIn /> : store.isAdmin ? <Everything key={store.viewer.id} /> : <Dashboard key={store.viewer.id} alone />}<MenuLayer />{ready && store.notice && <div class="toast" role="status">{store.notice}</div>}</>;
+  return <>{!store.ready ? <H grow justify="center"><img src="./icon.png" alt="" width="72" height="72" /></H> : !store.viewer ? <SignIn /> : store.usesMac ? <Everything key={store.viewer.id} /> : <Dashboard key={store.viewer.id} alone />}<MenuLayer />{ready && store.notice && <div class="toast" role="status">{store.notice}</div>}</>;
 }
 render(<Root />, document.getElementById("app")!);
 onExpired(() => store.wake());

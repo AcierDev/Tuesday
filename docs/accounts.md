@@ -45,7 +45,18 @@ In the Mac app, anyone with **Request boxes button** turned on can ask for a box
 
 The owner's Mac keeps a sealed copy of its conversations in `phone-link-items-<mode>` for the owner's phone, and picks up what the phone asks for from `phone-link-commands-<mode>`. Both are encrypted with a key that only the Mac and the paired phone have, so this server stores them without being able to read them.
 
-- Admin accounts only, and each admin sees only their own.
+- Each admin sees only their own Mac's copy. Employees never see it; see below for what they get.
 - A Mac takes each request once. One that stops midway stays "taken" and is never handed out again, so a reply can't go out twice.
 - A new customer message only sets a time here (`newsAt`). iPhone alerts say "New customer message" with no name or text. They need `APNS_KEY`, `APNS_KEY_ID` and `APNS_TEAM_ID`; without them phones check by themselves.
 - `DELETE /api/phone-link` removes the copy. The Mac app does this when a phone is disconnected.
+
+## Mac sections for employees
+
+**Today**, **Inbox**, **Tasks** and **Custom orders** in People and access open the Mac's sections in the Windows app. All are off for new employees. **Send replies** is separate, needs Inbox, and is left off by **Show everything**.
+
+- Each employee gets a copy of their own, sealed with their own key and holding only their sections. They never hold the admin's key.
+- The Mac makes the copy (`POST /api/phone-link/mac?for=<account id>`). In the Mac app's People and access, **Connect their computer** shows the code, which is pasted once on the employee's computer.
+- Turning a section off deletes it from the website at once (`lib/phone-link/staff.ts`) and from their computer the next time it checks. It can't undo what someone already read.
+- Pausing or removing the person, changing their role, or turning off their last section deletes the whole copy.
+- The Mac refuses requests for sections that are off, and always refuses payroll, sharing, mail setup, deleting tasks and Apple Reminders for employees.
+- With Inbox on, an employee can read and change the private notes on conversations.

@@ -3,7 +3,7 @@ import { useEffect } from "preact/hooks";
 import { board, PICKUP_MS, pickups } from "./board.ts";
 import { C, H, hex, HRule, Press, Spacer, Symbol as Icon, T, Tiny, fade } from "./kit.tsx";
 import { useModel } from "./model.ts";
-import { nav, SECTIONS, type Page } from "./nav.ts";
+import { nav, opens, SECTIONS, type Page } from "./nav.ts";
 import { dueOrders } from "./orders.ts";
 import { count, inbox, SHELVES, type Shelf } from "./shelves.ts";
 import { mac } from "./mac-data.ts";
@@ -27,13 +27,13 @@ export function SideRail({ width, update, onActivity, onSetup, onUpdate }: { wid
   return <nav class="rail" style={{ width }}>
     <div class="strip" />
     <H gap={8} pad={[20, 5, 30, 9]}><img src="./icon.png" alt="" width="32" height="32" style={{ marginRight: 4 }} draggable={false} /><T size={18} weight={700} style={{ letterSpacing: 0.15 }}>Everwood</T></H>
-    {PAGES.map((one) => <Item key={one.page} big {...one} on={nav.page === one.page} amount={amounts[one.page] ?? 0} onClick={() => nav.go(one.page)} />)}
-    <HRule m={[14, 11, 12, 11]} /><div style={{ padding: "0 0 6px 12px" }}><Tiny>Messages</Tiny></div>
-    {(["inbox", "ready", "needs", "alert"] as const).map(shelf)}<HRule m={[13, 11, 13, 11]} />{(["pinned", "sent", "archive", "all"] as const).map(shelf)}
+    {PAGES.filter((one) => opens(one.page)).map((one) => <Item key={one.page} big {...one} on={nav.page === one.page} amount={amounts[one.page] ?? 0} onClick={() => nav.go(one.page)} />)}
+    {store.sees("inbox") && <><HRule m={[14, 11, 12, 11]} /><div style={{ padding: "0 0 6px 12px" }}><Tiny>Messages</Tiny></div>
+    {(["inbox", "ready", "needs", "alert"] as const).map(shelf)}<HRule m={[13, 11, 13, 11]} />{(["pinned", "sent", "archive", "all"] as const).map(shelf)}</>}
     <Spacer min={12} />
     {update && <button type="button" class="rail-line" style={{ color: C.good }} title={`Restarts to version ${update}`} onClick={onUpdate}><Icon name="arrow.clockwise" size={13} />Update ready</button>}
-    <button type="button" class="rail-line" onClick={onActivity}><Icon name="clock.arrow.circlepath" size={13} />Activity</button>
-    <button type="button" class="rail-line" onClick={onSetup}><Icon name="gearshape" size={13} />Mail setup</button>
+    {store.sees("inbox") && <button type="button" class="rail-line" onClick={onActivity}><Icon name="clock.arrow.circlepath" size={13} />Activity</button>}
+    <button type="button" class="rail-line" onClick={onSetup}><Icon name="gearshape" size={13} />{store.isAdmin ? "Mail setup" : "This computer"}</button>
     <HRule m={[11, 10, 7, 10]} />
     <H style={{ marginBottom: 8, paddingRight: 8 }}><button type="button" class="rail-status" title={mac.setup?.gmail.status} onClick={onSetup}><i style={{ background: good ? C.good : C.amber }} />{status}</button><Spacer min={6} />{gmail?.failed && gmail.connected && <Press help="Check mail now" disabled={gmail.busy} style={{ width: 26, height: 22, justifyContent: "center", color: C.accent }} onClick={() => void store.command({ type: "mail.check" })}><Icon name="arrow.clockwise" size={12.5} weight={2.4} /></Press>}</H>
     <div style={{ visibility: webPage ? "hidden" : undefined }}><PickupTag /></div>

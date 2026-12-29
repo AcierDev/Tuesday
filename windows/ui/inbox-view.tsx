@@ -57,5 +57,5 @@ export function InboxView({ room, onSetup }: { /** The window without the sideba
   return <H align="stretch" grow style={{ height: "100%" }}><div style={{ width: shown, flex: "none", display: "flex" }}><ThreadList list={list} current={current} /></div><PanelEdge width={width} shown={shown} range={LIST} standard={LIST_WIDTH} onChange={setWidth} />
     {current ? <ReadingPane key={current.id} thread={current} width={room - shown} />
       : <V grow align="center" justify="center" gap={14}><Icon name={inbox.going().length ? "paperplane.circle" : "tray"} size={34} color={C.accent} /><T size={17} weight={600}>{!store.paired ? "Your private inbox" : inbox.going().length ? "No other conversations here" : "No conversations in this view"}</T>
-        {inbox.going().length ? <T color={C.muted}>Select a circle above the list to reopen a reply.</T> : <Button onClick={() => (store.paired ? inbox.open("all") : onSetup())}>{store.paired ? "View all threads" : "Connect to your Mac"}</Button>}</V>}</H>;
+        {inbox.going().length ? <T color={C.muted}>Select a circle above the list to reopen a reply.</T> : <Button onClick={() => (store.paired ? inbox.open("all") : onSetup())}>{store.paired ? "View all threads" : store.words("Connect to your Mac")}</Button>}</V>}</H>;
 }

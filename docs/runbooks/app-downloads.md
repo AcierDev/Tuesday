@@ -8,9 +8,9 @@ Last verified: December 29, 2026 (Windows 2.2.0; Mac 3.39).
 
 `windows/ui/` holds the app's own screens, built to match the Mac app (`Reply Queue/Mac` in the Everwood Inbox project) one for one. A change to a Mac screen needs the same change here. Only Shipping and Etsy settings is the website's own page, shown inside the app. Changes in `windows/` need a new version.
 
-Nothing private is in the installer. The inbox opens only for an admin with the code from the owner's Mac (Mail setup, Show code, Copy code). It reads the same scrambled copy as the phone. Tasks, Custom orders, Today and Mail setup come the same way, from Mac version 3.43 or newer. Their shapes are in `windows/ui/desk-types.ts`, which is a copy of the Mac project's `Phone/mac/desk-types.ts`, so keep the two the same. The Mac does the sending, the GPT work and the mail checks.
+Nothing private is in the installer. An admin's inbox opens only with the code from their own Mac (Mail setup, Show code, Copy code). It reads the same scrambled copy as the phone. Tasks, Custom orders, Today and Mail setup come the same way, from Mac version 3.43 or newer. Their shapes are in `windows/ui/desk-types.ts`, which is a copy of the Mac project's `Phone/mac/desk-types.ts`, so keep the two the same. The Mac does the sending, the GPT work and the mail checks.
 
-An employee login sees only the dashboard, and so does the Mac app. Uninstalling keeps the sign-in, so a reinstall opens with the same login. The app's icon is `windows/assets/icon.ico`, made from the Mac project's `Icon/Inbox.iconset` without its clear border.
+An employee login sees the dashboard, plus any of Today, Inbox, Tasks and Custom orders an admin turned on for it (`docs/accounts.md`, Mac sections). In the Mac app an employee sees the dashboard only. Uninstalling keeps the sign-in, so a reinstall opens with the same login. The app's icon is `windows/assets/icon.ico`, made from the Mac project's `Icon/Inbox.iconset` without its clear border.
 
 The ready-made print labels and design pictures are packed into the app. A new one needs a new version.
 

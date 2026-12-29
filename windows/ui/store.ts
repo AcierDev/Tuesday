@@ -30,6 +30,10 @@ export type Answer = { ok: boolean; message?: string; reply?: string; recipient?
 /** Something asked of the Mac, remembered on this computer until it is settled. */
 export type Ask = { id: string; type: string; thread: string; version: string; body?: string; files?: string[]; at: number; state: "saving" | "waiting" | "taken" | "done" | "canceled" | "failed"; answer?: Answer };
 
+/** The Mac's sections, as People and access names them. */
+export type MacPart = "today" | "inbox" | "tasks" | "custom";
+const PARTS: MacPart[] = ["today", "inbox", "tasks", "custom"];
+const partsOf = (viewer: Viewer | null) => PARTS.filter((part) => viewer?.role === "admin" || !!viewer?.areas?.includes(`mac-${part}`));
 const KEY = "pairing", MEMBER = "member";
 const OK = 200, CREATED = 201, UNAUTHORIZED = 401, FORBIDDEN = 403;
 const OFFLINE = "Can’t reach Everwood. Check your connection.";
@@ -72,7 +76,7 @@ class Store extends Model {
   private turn = 0;
 
   say(text: string) {
-    this.notice = text;
+    this.notice = this.words(text);
     clearTimeout(this.noticeTimer);
     this.noticeTimer = window.setTimeout(() => { this.notice = ""; this.changed(); }, TIMING.noticeMs);
     this.changed();
@@ -80,11 +84,18 @@ class Store extends Model {
 
   get isAdmin() { return this.viewer?.role === "admin"; }
   can(area: string) { return this.isAdmin || !!this.viewer?.areas?.includes(area); }
+  /** Whether a section kept on the Mac is on for this login. */
+  sees(part: MacPart) { return partsOf(this.viewer).includes(part); }
+  get usesMac() { return partsOf(this.viewer).length > 0; }
+  /** Answering customers is its own switch. */
+  get canSend() { return this.isAdmin || (this.sees("inbox") && !!this.viewer?.areas?.includes("mac-send")); }
+  /** An employee reads from the owner's Mac, not their own. */
+  words(text: string) { return this.isAdmin ? text : text.replaceAll("your Mac", "the shop’s Mac").replaceAll("Your Mac", "The shop’s Mac"); }
   get macAwake() { return Date.now() - this.macSeenAt < TIMING.macAwakeMs; }
 
   async start() {
     try {
-      if (this.isAdmin) await this.openPairing(await secrets.read(KEY));
+      if (this.usesMac) await this.openPairing(await secrets.read(KEY));
     } catch { this.say("Couldn’t read this computer’s saved key. Connect it to your Mac again."); }
     // Someone who signed in to an older version stays signed in.
     if (!this.viewer) await this.resume();
@@ -93,6 +104,8 @@ class Store extends Model {
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") this.wake(); });
     news.onToken(() => void this.checkNews());
     if (this.viewer) { this.onSignIn(); this.wake(); }
+    // A computer that is never touched still hears about a change to its login.
+    setInterval(() => { if (this.viewer && document.visibilityState === "visible") void this.checkMember(); }, TIMING.memberMs);
   }
   wake() {
     if (!this.viewer) return;
@@ -127,10 +140,12 @@ class Store extends Model {
       if (me.status === UNAUTHORIZED) return void this.signOut(true);
       if (me.status !== OK || !me.data?.viewer) return;
       if (me.data.viewer.kind !== "account") return void this.signOut(true);
-      const wasAdmin = this.isAdmin;
+      const before = this.viewer, had = partsOf(before);
       this.remember(me.data.viewer);
-      // Someone who is no longer an admin keeps nothing of the inbox.
-      if (wasAdmin && !this.isAdmin) await this.dropInbox();
+      const lost = had.filter((part) => !this.sees(part));
+      // An admin's key opens everything, so a change of role starts over. So does having nothing left.
+      if (before?.role !== this.viewer?.role || (lost.length && !this.usesMac)) await this.dropInbox();
+      else if (lost.length) await this.forget(lost);
     } catch { /* The screens already show that the app is offline. */ }
   }
   async signOut(expired = false) {
@@ -167,9 +182,9 @@ class Store extends Model {
     if (!pairing) return "That isn’t the code from Everwood Inbox. On your Mac, open Mail setup and press Show code or Connect a phone, then Copy code.";
     try {
       const answer = await request<{ generation: string | null }>("/api/phone-link");
-      if (answer.status !== OK) return answer.status === FORBIDDEN ? "Only an admin account can connect to the inbox." : OFFLINE;
-      if (!answer.data.generation) return "Sign in here with the same account as on your Mac, then try again.";
-      if (answer.data.generation !== pairing.generation) return "That code is no longer in use. Show a new one on your Mac.";
+      if (answer.status !== OK) return answer.status === FORBIDDEN ? "This login has none of your Mac’s sections. An admin can turn them on in People and access." : OFFLINE;
+      if (!answer.data.generation) return this.isAdmin ? "Sign in here with the same account as on your Mac, then try again." : "This login isn’t set up yet. On the admin’s Mac, open People and access and press Connect their computer.";
+      if (answer.data.generation !== pairing.generation) return this.isAdmin ? "That code is no longer in use. Show a new one on your Mac." : "That code isn’t for this login, or it was replaced. Ask for a new one.";
       await this.dropInbox();
       await secrets.save(KEY, JSON.stringify(pairing));
       await this.openPairing(JSON.stringify(pairing));
@@ -178,6 +193,23 @@ class Store extends Model {
       void this.allowNews();
       return "";
     } catch { return OFFLINE; }
+  }
+  /** Removes what a switched-off section left here. Its items go right away, before the server says so. */
+  private async forget(parts: MacPart[]) {
+    const TYPES: Record<MacPart, string[]> = { today: ["today"], inbox: ["thread", "desk"], tasks: ["tasks"], custom: ["custom", "custom-desk"] }, gone = parts.flatMap((part) => TYPES[part]);
+    const ids = [...this.items].filter(([, one]) => gone.includes(one.type)).map(([id]) => id);
+    if (parts.includes("inbox")) {
+      for (const timer of this.draftTimers.values()) clearTimeout(timer);
+      this.draftTimers.clear();
+      this.asks = []; this.drafts = {}; this.picks = {};
+      await this.saveLocal();
+    }
+    await this.take(ids.map((id) => ({ id, rev: this.rev, data: null })));
+    for (const picture of this.pictures.values()) void picture.then(URL.revokeObjectURL, () => null);
+    this.pictures.clear();
+    // Files don't say which section they came from. The ones still allowed load again.
+    await this.shelf.forget(ids).catch(() => null);
+    this.changed();
   }
   async dropInbox() {
     this.pairing = null; this.sealer = null; this.paired = false; this.unpaired = false; this.loaded = false;
@@ -199,9 +231,9 @@ class Store extends Model {
   news: News = { state: "off", token: "", test: false };
   /** True when Apple delivers the alerts, so the app needn't look by itself. */
   private pushed = false;
-  async allowNews() { await this.signUp(await news.allow().catch(() => this.news)); }
+  async allowNews() { if (!this.sees("inbox")) return; await this.signUp(await news.allow().catch(() => this.news)); }
   async refuseNews() { await this.signUp(await news.refuse()); }
-  async checkNews() { if (this.paired) await this.signUp(await news.state().catch(() => this.news)); }
+  async checkNews() { if (this.paired && this.sees("inbox")) await this.signUp(await news.state().catch(() => this.news)); }
   private async signUp(next: News) {
     this.news = next;
     this.changed();
@@ -240,19 +272,27 @@ class Store extends Model {
 
 
   async poll() {
-    if (!this.viewer || !this.isAdmin || !this.pairing || !this.sealer) return;
+    if (!this.usesMac || !this.pairing || !this.sealer) return;
     if (this.polling) { this.again = true; return; }
     this.polling = true;
     this.again = false;
     clearTimeout(this.timer);
     const pairing = this.pairing, turn = this.turn;
     try {
-      const answer = await request<{ generation: string | null; rev: number; macSeenAt: string | null; newsAt?: string | null; items: Row[]; commands: Command[] }>(`/api/phone-link?since=${this.rev}`);
+      const answer = await request<{ generation: string | null; rev: number; macSeenAt: string | null; newsAt?: string | null; areas?: string[]; items: Row[]; commands: Command[] }>(`/api/phone-link?since=${this.rev}`);
       if (turn !== this.turn || pairing !== this.pairing) return;
       if (answer.status === UNAUTHORIZED) return void this.signOut(true);
+      // This login lost its last section, or an employee's changed: the account says what is left.
+      if (answer.status === FORBIDDEN) return void this.checkMember();
       if (answer.status !== OK || !answer.data) throw new Error("unavailable");
+      const parts = answer.data.areas?.filter((area) => area.startsWith("mac-")), mine = this.viewer?.areas?.filter((area) => area.startsWith("mac-")) ?? [];
+      if (parts && (parts.some((area) => !mine.includes(area)) || PARTS.some((part) => mine.includes(`mac-${part}`) && !parts.includes(`mac-${part}`)))) void this.checkMember();
       this.offline = false;
-      if (answer.data.generation !== pairing.generation) { this.unpaired = true; this.changed(); return; }
+      if (answer.data.generation !== pairing.generation) {
+        // The owner disconnected this computer, so an employee keeps nothing here.
+        if (!this.isAdmin) await this.dropInbox();
+        this.unpaired = true; this.changed(); return;
+      }
       this.unpaired = false;
       this.macSeenAt = Date.parse(answer.data.macSeenAt ?? "") || 0;
       if (answer.data.items.length) {
@@ -265,7 +305,7 @@ class Store extends Model {
       await this.settle(answer.data.commands);
       this.changed();
       void this.catchUp();
-      if (this.news.state === "on" && document.visibilityState === "visible") await news.saw(answer.data.newsAt ?? "", !this.pushed).catch(() => null);
+      if (this.news.state === "on" && this.sees("inbox") && document.visibilityState === "visible") await news.saw(answer.data.newsAt ?? "", !this.pushed).catch(() => null);
     } catch { if (turn === this.turn) { this.offline = true; this.changed(); } }
     finally {
       this.polling = false;
@@ -360,10 +400,10 @@ class Store extends Model {
   async answer(ask: Ask): Promise<Answer> {
     const PAUSE = 300;
     while (Date.now() - ask.at < TIMING.answerMs) {
-      if (["done", "failed", "canceled"].includes(ask.state)) return ask.answer ?? { ok: false, message: "Not sent. Try again." };
+      if (["done", "failed", "canceled"].includes(ask.state)) return ask.answer?.message ? { ...ask.answer, message: this.words(ask.answer.message) } : ask.answer ?? { ok: false, message: "Not sent. Try again." };
       await new Promise((done) => setTimeout(done, PAUSE));
     }
-    return { ok: false, message: this.macAwake ? "Your Mac is taking a while. Try again in a moment." : "Your Mac is asleep or the app is closed there. It gets this when it wakes." };
+    return { ok: false, message: this.words(this.macAwake ? "Your Mac is taking a while. Try again in a moment." : "Your Mac is asleep or the app is closed there. It gets this when it wakes.") };
   }
   /** Stops a reply. One the Mac hasn't picked up is taken back. After that, the Mac tells Codex to stop. */
   async cancel(thread: Thread) {
@@ -436,6 +476,7 @@ class Store extends Model {
   }
   /** Sends words typed while offline once the server answers again. */
   private async catchUp() {
+    if (!this.sees("inbox")) return;
     for (const thread of this.threads) {
       const mine = this.drafts[thread.id], last = [...this.asks].reverse().find((ask) => ask.thread === thread.id && ask.type === "draft" && ask.version === thread.updatedAt);
       if (!mine || mine.version !== thread.updatedAt || !["ready", "needs"].includes(thread.state) || this.draftTimers.has(thread.id)) continue;

@@ -1,3 +1,4 @@
+import { macAreas, type Area } from "../accounts/access-map";
 import { AccountInputError } from "../accounts/admin";
 import { PHONE_LINK_LIMITS as LIMITS } from "./config";
 import type { LinkCommand, LinkItem, PhoneLinkStore } from "./store";
@@ -21,18 +22,27 @@ const list = (value: unknown, max: number): Record<string, unknown>[] => {
   return value;
 };
 
-/** What the phone reads: everything that changed after `since`, and how its requests went. */
-export async function readLink(store: PhoneLinkStore, owner: string, since: number) {
+/** The section an item or file for an employee belongs to. */
+export function readArea(value: unknown): Area {
+  const [area] = typeof value === "string" ? macAreas([value as Area]) : [];
+  if (!area) throw new AccountInputError("Unknown section.");
+  return area;
+}
+
+/** What the phone reads: everything that changed after `since`, and how its requests went. `areas` limits an employee to the sections that are on. */
+export async function readLink(store: PhoneLinkStore, owner: string, since: number, areas?: readonly Area[]) {
   // Read first: anything saved after this shows up next time.
   const meta = await store.meta(owner);
   if (!meta) return { generation: null, rev: 0, macSeenAt: null, newsAt: null, items: [], commands: [] };
   const [items, commands] = await Promise.all([store.items(owner, since), store.commands(owner, LIMITS.maxCommandsListed)]);
-  return { generation: meta.generation, rev: meta.rev, macSeenAt: meta.macSeenAt, newsAt: meta.newsAt ?? null, items,
+  return { generation: meta.generation, rev: meta.rev, macSeenAt: meta.macSeenAt, newsAt: meta.newsAt ?? null,
+    // Removals always pass. Something without a section is never shown to an employee.
+    items: items.filter((one) => !areas || one.data === null || areas.some((area) => area === one.area)).map(({ id, rev, data }) => ({ id, rev, data })),
     commands: commands.filter((one) => one.generation === meta.generation).map(({ data: _data, generation: _generation, ...rest }) => rest) };
 }
 
 /** The Mac's one call: it leaves changed conversations and results, and picks up requests. */
-export async function syncMac(store: PhoneLinkStore, owner: string, input: unknown, now = new Date()) {
+export async function syncMac(store: PhoneLinkStore, owner: string, input: unknown, now = new Date(), areas?: readonly Area[]) {
   if (!input || typeof input !== "object") throw new AccountInputError("Invalid request.");
   const body = input as Record<string, unknown>;
   const generation = readId(body.generation);
@@ -48,7 +58,15 @@ export async function syncMac(store: PhoneLinkStore, owner: string, input: unkno
 
   const changed = list(body.items, LIMITS.maxItemsPerSync);
   const rev = meta.rev + 1;
-  const items: LinkItem[] = changed.map((row) => ({ id: readId(row.id), rev, data: row.data === null ? null : readSealed(row.data, LIMITS.maxItemLength) }));
+  const items: LinkItem[] = changed.map((row) => {
+    const id = readId(row.id);
+    if (row.data === null) return { id, rev, data: null };
+    const data = readSealed(row.data, LIMITS.maxItemLength);
+    if (!areas) return { id, rev, data };
+    const area = readArea(row.area);
+    // Turned off while the Mac was working on it.
+    return areas.includes(area) ? { id, rev, data, area } : { id, rev, data: null };
+  });
   const results = list(body.results, LIMITS.maxCommandsPerSync).map((row) => ({ id: readId(row.id), result: readSealed(row.data, LIMITS.maxCommandLength) }));
   const dropped = Array.isArray(body.dropFiles) ? body.dropFiles.slice(0, LIMITS.maxFiles).map(readId) : [];
   if (items.length && (await store.countItems(owner)) + items.length > LIMITS.maxItems + LIMITS.maxItemsPerSync) throw new AccountInputError("There are too many conversations.");
@@ -71,7 +89,7 @@ export async function syncMac(store: PhoneLinkStore, owner: string, input: unkno
       if (await store.move(owner, one.id, "waiting", "taken", at)) commands.push({ id: one.id, data: one.data, at: one.at });
     }
   }
-  return { ok: true as const, commands, news };
+  return { ok: true as const, commands, news, ...(areas ? { areas, reset: meta.reset ?? "" } : {}) };
 }
 
 export async function addCommand(store: PhoneLinkStore, owner: string, input: unknown, now = new Date()) {

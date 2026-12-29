@@ -2,6 +2,8 @@
 export const SITE: string = import.meta.env?.VITE_SITE ?? "https://everwoodpanel.com";
 
 export const TIMING = {
+  /** How often an open window asks whether its login changed. */
+  memberMs: 60_000,
   /** How often the app looks for news while it is open. */
   pollMs: 8_000,
   /** Quicker while something is on its way to the Mac. */

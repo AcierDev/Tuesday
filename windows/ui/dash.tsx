@@ -42,7 +42,7 @@ function LoginTag() {
   const close = () => { localStorage.setItem(seen, "1"); setOpen(false); };
   return <><button type="button" class="login-tag" title={`Signed in as ${person.name}`} aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}><Icon name="person" size={14} /><span>{person.name}</span></button>
     {open && <section class="login-card" aria-label="Your login"><T size={14} weight={600}>Signed in as {person.name}</T>
-      <T size={13} color={C.muted}>This is an employee login, so it shows the dashboard only. Today, Inbox, Tasks and Custom orders need an admin login.</T>
+      <T size={13} color={C.muted}>This login shows the dashboard only. An admin can turn on Today, Inbox, Tasks and Custom orders for it in People and access.</T>
       <H gap={8}><Button small prominent onClick={() => void store.signOut()}>Switch login</Button><Button small onClick={close}>OK</Button><T size={11.5} color={C.quiet} style={{ marginLeft: "auto" }}>Version {version}</T></H></section>}</>;
 }
 /** `alone` is the whole app for someone without the inbox. */

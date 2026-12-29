@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, test } from "node:test";
+import { memoryPhoneLinkStore, setPhoneLinkStoreForTests } from "../lib/phone-link/store";
 import { NextRequest } from "next/server";
 import { GET as listAccounts, PATCH as changeSettings, POST as addAccount } from "../app/api/accounts/route";
 import { DELETE as removeAccountRoute, PATCH as changeAccount } from "../app/api/accounts/[id]/route";
@@ -32,6 +33,7 @@ beforeEach(() => {
   process.env.SITE_ACCESS_PASSWORD = SITE_PASSWORD;
   store = memoryAccountStore();
   setAccountStoreForTests(store);
+  setPhoneLinkStoreForTests(memoryPhoneLinkStore());
 });
 
 const request = (url: string, { method = "GET", cookie = "", body }: { method?: string; cookie?: string; body?: unknown } = {}) =>
@@ -102,8 +104,7 @@ test("each area opens its own page and removing it closes the page", () => {
 test("every page and API is either in the access list or known to be admin-only", () => {
   // A new route fails here until someone decides who may open it.
   const ADMIN_ONLY = new Set(["/accounts", "/api/accounts", "/api/accounts/x", "/badge-combine-preview", "/codebase-map",
-    "/orders-redesign-preview", "/size-color-preview", "/api/phone-link", "/api/phone-link/mac", "/api/phone-link/commands",
-    "/api/phone-link/commands/x", "/api/phone-link/files/x", "/api/phone-link/news", "/api/phone-link/device"]);
+    "/orders-redesign-preview", "/size-color-preview", "/api/phone-link/mac", "/api/phone-link/staff"]);
   const OUTSIDE_ACCOUNTS = new Set(["/", "/access", "/download", "/download/x/x", "/api/site-access", "/api/version", "/api/heartbeat", "/api/webhooks/easypost",
     "/api/backlog-snapshots/cron", "/api/debt-snapshots/cron", "/api/health-snapshots/cron", "/api/stats/delivery-briefing/cron"]);
   const routes = readdirSync("app", { recursive: true, encoding: "utf8" })

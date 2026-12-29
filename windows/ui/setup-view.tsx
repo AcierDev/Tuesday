@@ -28,7 +28,23 @@ function ConnectCard() {
     {problem && <T color={ORANGE}>{problem}</T>}
     {asking && <Confirm title="Disconnect from your Mac?" text="Your messages, tasks and custom orders are removed from this computer. Everything on your Mac stays." action="Disconnect" danger onYes={() => void store.dropInbox()} onClose={() => setAsking(false)} />}</Card>;
 }
+/** Who is signed in, and where an employee's code goes. */
+function StaffSetup({ onClose }: { onClose: () => void }) {
+  const [code, setCode] = useState(""), [busy, setBusy] = useState(false), [problem, setProblem] = useState(""), on = store.paired && !store.unpaired;
+  const go = async () => { if (busy || !code.trim()) return; setBusy(true); setProblem(""); const wrong = await store.pair(code.trim()); setBusy(false); if (wrong) setProblem(wrong); else setCode(""); };
+  return <Sheet label="This computer" w={560} h={430} onClose={onClose}><H gap={11} pad={[18, 24]}><Icon name="desktopcomputer" size={20} color={TINT} /><T size={22} weight={600}>This computer</T><Spacer /><Button onClick={onClose}>Done</Button></H><HRule />
+    <V scroll grow gap={14} pad={[16, 23]}><Card gap={9}><H gap={8}><Heading icon="person">{`Signed in as ${store.viewer?.name ?? ""}`}</Heading><Spacer /><Button onClick={() => void store.signOut()}>Switch login</Button></H><Quiet>An admin chooses what this login shows, in People and access.</Quiet></Card>
+      <Card gap={9}><H gap={8}><Heading icon="link">{on ? "Connected to the shop’s Mac" : "Connect to the shop’s Mac"}</Heading><Spacer />{busy && <Spinner />}</H>
+        <Quiet>{on ? (store.loaded && !store.macAwake ? "The Mac is asleep or the app is closed there, so changes wait until it wakes." : "This login’s sections come from Everwood Inbox there.") : `${store.unpaired ? "This computer was disconnected. " : ""}On the Mac, an admin opens People and access, presses Connect their computer beside ${store.viewer?.name ?? "this login"}, and copies the code. Paste it here once.`}</Quiet>
+        {!on && <form onSubmit={(event) => { event.preventDefault(); void go(); }}><H gap={10}><input class="field grow" type="password" autocomplete="off" aria-label="Code from the Mac" placeholder="Paste the code" value={code} onInput={(event) => setCode(event.currentTarget.value)} /><ActionButton name="Connect" icon="link" primary disabled={busy || !code.trim()} onClick={() => void go()} /></H></form>}
+        {problem && <T color={ORANGE}>{problem}</T>}</Card>
+      {store.sees("inbox") && <Card gap={9}><Toggle on={store.news.state === "on"} disabled={!store.paired} onChange={(yes: boolean) => void (yes ? store.allowNews() : store.refuseNews())}>Alert me about new messages</Toggle><Quiet>Alerts show while Everwood is open here.</Quiet></Card>}</V></Sheet>;
+}
 export function SetupPanel({ onClose }: { onClose: () => void }) {
+  useModel(store);
+  return store.isAdmin ? <MailSetup onClose={onClose} /> : <StaffSetup onClose={onClose} />;
+}
+function MailSetup({ onClose }: { onClose: () => void }) {
   useModel(store, mac);
   const { setup } = mac, gmail = setup?.gmail, [copied, setCopied] = useState(false), tell = (command: DeskCommand) => void store.command(command);
   const shop = (name: string, url: string, out?: boolean) => <button type="button" class="sys grow" style={{ height: 30, color: TINT, fontWeight: 500 }} onClick={() => { onClose(); openLink(url); }}>{name}{out && <> <Icon name="arrow.up.right" size={11} /></>}</button>;
@@ -62,7 +78,7 @@ export function ActivityPanel({ onClose }: { onClose: () => void }) {
   useModel(store, mac);
   const [all, setAll] = useState(false), events: Event[] = mac.today?.events ?? [], list = [...store.threads].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), named = (id: string) => store.threads.find((one) => one.id === id);
   const go = (thread: Thread) => { inbox.jump(thread.id); nav.go("inbox"); onClose(); };
-  return <Sheet label="Activity" w={590} h={555} onClose={onClose}><H gap={10} pad={[15, 22]}><T size={21} weight={600}>Activity</T><Spacer /><H gap={5} color={C.muted}><Icon name="lock" size={12} /><T size={12.5}>On your Mac</T></H><MiniButton icon="xmark" label="Close activity" onClick={onClose} /></H><HRule />
+  return <Sheet label="Activity" w={590} h={555} onClose={onClose}><H gap={10} pad={[15, 22]}><T size={21} weight={600}>Activity</T><Spacer /><H gap={5} color={C.muted}><Icon name="lock" size={12} /><T size={12.5}>{store.words("On your Mac")}</T></H><MiniButton icon="xmark" label="Close activity" onClick={onClose} /></H><HRule />
     <V scroll grow gap={2} pad={[18, 12]}>{mac.today?.eventsProblem && <H gap={6} pad={12} color={C.amber}><Icon name="exclamationmark.triangle" size={13} /><T>{mac.today.eventsProblem}</T></H>}
       <H pad={[0, 12, 6, 12]}><Tiny>Recent activity</Tiny><Spacer />{events.length > RECENT && <Press style={{ color: C.accent, fontWeight: 500 }} onClick={() => setAll(!all)}>{all ? "Show less" : `Show all ${events.length}`}</Press>}</H>
       {!events.length && <T size={14} color={C.muted} style={{ padding: 12 }}>{mac.older ? "Update Everwood Inbox on your Mac to see its activity here." : "Mail checks and reply updates will appear here."}</T>}

@@ -14,7 +14,7 @@ class MacData extends Model {
     });
   }
   /** Connected, but the Mac app is from before it shared these. */
-  get older() { return store.paired && store.loaded && !this.tasks; }
+  get older() { return store.isAdmin && store.paired && store.loaded && !this.tasks; }
   get openTasks(): Task[] { return this.tasks?.items.filter((one) => !one.completed && !one.ignored && !one.aside) ?? []; }
   get dailyLeft() { const { tasks } = this; return tasks?.daily.shown ? tasks.daily.lines.filter((one) => !one.done && !one.ignored) : []; }
   /** Timed tasks that are due by now. */
@@ -23,7 +23,8 @@ class MacData extends Model {
   get customCount() { return this.customs.length; }
   tasksOf(thread: string) { return this.openTasks.filter((one) => one.thread === thread); }
   /** The line at the bottom of the sidebar, and whether all is well. */
-  status(): [string, boolean] {
+  status(): [string, boolean] { const [text, good] = this.state(); return [store.words(text), good]; }
+  private state(): [string, boolean] {
     if (!store.paired || store.unpaired) return ["Not connected to your Mac", false];
     if (store.offline) return ["You’re offline", false];
     if (store.loaded && !store.macAwake) return ["Your Mac is asleep", false];

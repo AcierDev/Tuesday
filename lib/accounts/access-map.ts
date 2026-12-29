@@ -19,7 +19,15 @@ export const AREAS = [
   { id: "deleted", label: "Deleted orders page", detail: "Look up and restore deleted orders", employeeDefault: false, home: "/deleted" },
   { id: "buy-labels", label: "Buy and cancel labels directly", detail: "Buys with FedEx without the Shipping chat", employeeDefault: false, home: null },
   { id: "settings", label: "Shipping and Etsy settings", detail: "Changes settings for everyone", employeeDefault: false, home: "/settings" },
+  { id: "mac-today", label: "Today", detail: "In the Windows app, from your Mac", employeeDefault: false, home: null },
+  { id: "mac-inbox", label: "Inbox", detail: "In the Windows app: customer messages, your private notes and draft replies", employeeDefault: false, home: null },
+  { id: "mac-tasks", label: "Tasks", detail: "In the Windows app: your task list", employeeDefault: false, home: null },
+  { id: "mac-custom", label: "Custom orders", detail: "In the Windows app: custom order details and files", employeeDefault: false, home: null },
+  { id: "mac-send", label: "Send replies", detail: "In the Windows app: send replies to customers as the shop. Needs Inbox", employeeDefault: false, home: null },
 ] as const;
+
+/** What the owner's Mac shares, one copy per employee, holding only what is on. */
+export const MAC_AREAS = ["mac-today", "mac-inbox", "mac-tasks", "mac-custom", "mac-send"] as const satisfies readonly (typeof AREAS)[number]["id"][];
 
 export type Area = (typeof AREAS)[number]["id"];
 export type Role = "admin" | "employee";
@@ -111,6 +119,13 @@ const RULES: readonly Rule[] = [
   { path: "/deleted", exact: true, allow: ["deleted"] },
   { path: "/api/etsy", allow: ["settings"] },
   { path: "/settings", exact: true, allow: ["settings"] },
+
+  // An employee's own sealed copy. What the Mac itself calls stays admin-only.
+  { path: "/api/phone-link", exact: true, methods: READ, allow: MAC_AREAS },
+  { path: "/api/phone-link/news", exact: true, methods: READ, allow: MAC_AREAS },
+  { path: "/api/phone-link/files", methods: READ, allow: MAC_AREAS },
+  { path: "/api/phone-link/commands", allow: MAC_AREAS },
+  { path: "/api/phone-link/device", exact: true, allow: MAC_AREAS },
 ];
 
 // Never the site password: these need a named person. Employees still need a rule above.
@@ -155,6 +170,13 @@ export function hasArea(viewer: Viewer | null, area: Area): boolean {
   if (!viewer) return false;
   return viewer.kind === "shared" || viewer.role === "admin" || viewer.areas.includes(area);
 }
+
+/** What of the Mac this person may see and do. Sending means nothing without the inbox, and never gives a copy by itself. */
+export const macAreas = (areas: readonly Area[]): Area[] => MAC_AREAS.filter((area) => areas.includes(area) && (area !== "mac-send" || areas.includes("mac-inbox")));
+/** "Show everything" leaves sending to customers for its own press. */
+export const EVERYTHING: Area[] = AREAS.map((area) => area.id).filter((id) => id !== "mac-send");
+/** Admins read their own Mac's full copy, employees one with only what is on for them. */
+export const readsMac = (viewer: Viewer | null): boolean => isAdmin(viewer) || (viewer?.kind === "account" && macAreas(viewer.areas).length > 0);
 
 export const isAdmin = (viewer: Viewer | null): boolean => viewer?.kind === "account" && viewer.role === "admin";
 

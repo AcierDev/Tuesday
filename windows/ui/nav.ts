@@ -12,28 +12,33 @@ export const SECTIONS: Record<Section, { icon: string; area: string; site?: stri
   Stats: { icon: "chart.bar", area: "stats" }, Print: { icon: "printer", area: "tools" }, "People and access": { icon: "person.2", area: "people" }, "Deleted orders": { icon: "trash", area: "deleted" },
   "Quick label": { icon: "barcode", area: "shipping" }, "Setup utility": { icon: "pencil.and.ruler", area: "tools" }, Calculator: { icon: "plus.forwardslash.minus", area: "tools" }, "Shipping and Etsy settings": { icon: "gearshape", area: "settings", site: "/settings" },
 };
+const PAGES: Page[] = ["today", "tasks", "custom", "inbox", "dashboard"];
+/** Whether this login has the page. The dashboard shows what is left when nothing else is on. */
+export const opens = (page: Page) => page === "dashboard" || store.sees(page);
 export const TABS: Section[] = ["Orders", "Planner", "Calendar", "Shared", "Stats", "Print"];
 /** Kept ready once opened, because these take the longest to build. */
 export const KEPT: Section[] = ["Orders", "Planner", "Calendar", "Stats"];
 export const allowed = (section: Section) => (section === "People and access" ? store.isAdmin : store.can(SECTIONS[section].area));
 
 class Nav extends Model {
-  page: Page = "today";
+  private wanted: Page = "today";
+  /** Falls back to the first page this login has. */
+  get page(): Page { return opens(this.wanted) ? this.wanted : PAGES.find(opens)!; }
   private chosen: Section | null = null;
   /** The Stats page to show, such as "/stats/health". */
   stats = "/stats";
   /** What the Setup utility should open with. Set anew for each request. */
   setup: Record<string, string> | null = null;
   get section(): Section | null { return this.chosen && allowed(this.chosen) ? this.chosen : TABS.find(allowed) ?? null; }
-  go(page: Page) { this.page = page; this.changed(); }
+  go(page: Page) { if (!opens(page)) return; this.wanted = page; this.changed(); }
   open(section: Section, { path, query }: { path?: string; query?: Record<string, string> } = {}) {
-    this.page = "dashboard"; this.chosen = section;
+    this.wanted = "dashboard"; this.chosen = section;
     if (section === "Stats" && path) this.stats = path;
     if (section === "Setup utility" && query) this.setup = query;
     this.changed();
   }
   showOrder(order: Order) { this.open("Orders"); ordersScreen.show(order); }
-  clear() { this.page = "today"; this.chosen = null; this.stats = "/stats"; this.setup = null; ordersScreen.clear(); this.changed(); }
+  clear() { this.wanted = "today"; this.chosen = null; this.stats = "/stats"; this.setup = null; ordersScreen.clear(); this.changed(); }
 }
 export const nav = new Nav();
 
