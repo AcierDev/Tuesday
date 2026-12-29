@@ -23,6 +23,7 @@ function Update-From($folder, $expected, [string[]]$arguments) {
   Remove-Item $Cache -Recurse -Force -ErrorAction SilentlyContinue
   $server = Start-Process python -ArgumentList "-m", "http.server", $Port, "--bind", "127.0.0.1", "--directory", $folder -PassThru -RedirectStandardError server.txt
   try {
+    Wait-For "serving updates" { try { (Invoke-WebRequest "http://127.0.0.1:$Port/latest.yml").StatusCode -eq 200 } catch { $false } }
     if ($arguments) { Start-Process $App -ArgumentList $arguments -RedirectStandardOutput app.txt -RedirectStandardError app-errors.txt } else {
       Start-Process $App -RedirectStandardOutput app.txt -RedirectStandardError app-errors.txt
       Wait-For "downloaded $expected by itself" { Test-Path (Join-Path $Cache "pending/update-info.json") }
