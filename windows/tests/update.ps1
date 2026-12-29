@@ -6,9 +6,14 @@ $Cache = Join-Path $env:LOCALAPPDATA "everwood-windows-updater"
 $Version = (Get-Content package.json | ConvertFrom-Json).version
 
 function Installed { if (Test-Path $App) { (Get-Item $App).VersionInfo.ProductVersion } }
+function Show-State {
+  Get-Process Everwood -ErrorAction SilentlyContinue | Format-Table Id, MainWindowHandle, MainWindowTitle | Out-String | Write-Host
+  Get-ChildItem $Cache -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.FullName $_.Length }
+  foreach ($log in "server.txt", "app.txt", "app-errors.txt") { if (Test-Path $log) { Write-Host "--- $log"; Get-Content $log | Write-Host } }
+}
 function Wait-For($what, [scriptblock]$test) {
   $end = (Get-Date).AddSeconds($WaitSeconds)
-  while (-not (& $test)) { if ((Get-Date) -gt $end) { throw "Timed out: $what. Installed: $(Installed)" }; Start-Sleep 2 }
+  while (-not (& $test)) { if ((Get-Date) -gt $end) { Show-State; throw "Timed out: $what. Installed: $(Installed)" }; Start-Sleep 2 }
   Write-Host "ok: $what"
 }
 function Close-App { Get-Process Everwood -ErrorAction SilentlyContinue | ForEach-Object { [void]$_.CloseMainWindow() } }
@@ -16,10 +21,10 @@ function Update-From($folder, $expected, [string[]]$arguments) {
   # The installed app asks this machine for updates instead of the live site.
   Set-Content (Join-Path (Split-Path $App) "resources/app-update.yml") "provider: generic`nurl: http://127.0.0.1:$Port/`nupdaterCacheDirName: everwood-windows-updater"
   Remove-Item $Cache -Recurse -Force -ErrorAction SilentlyContinue
-  $server = Start-Process python -ArgumentList "-m", "http.server", $Port, "--bind", "127.0.0.1", "--directory", $folder -PassThru -WindowStyle Hidden
+  $server = Start-Process python -ArgumentList "-m", "http.server", $Port, "--bind", "127.0.0.1", "--directory", $folder -PassThru -RedirectStandardError server.txt
   try {
-    if ($arguments) { Start-Process $App -ArgumentList $arguments } else {
-      Start-Process $App
+    if ($arguments) { Start-Process $App -ArgumentList $arguments -RedirectStandardOutput app.txt -RedirectStandardError app-errors.txt } else {
+      Start-Process $App -RedirectStandardOutput app.txt -RedirectStandardError app-errors.txt
       Wait-For "downloaded $expected by itself" { Test-Path (Join-Path $Cache "pending/update-info.json") }
       Start-Sleep 5
       Wait-For "closed" { Close-App; -not (Get-Process Everwood -ErrorAction SilentlyContinue) }
