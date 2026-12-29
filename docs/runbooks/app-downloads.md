@@ -1,6 +1,6 @@
 # App downloads
 
-Last verified: December 28, 2026 (Windows 2.1.0; Mac 3.39).
+Last verified: December 29, 2026 (Windows 2.2.0; Mac 3.39).
 
 `/download` is public and offers the desktop apps. `lib/app-downloads.ts` decides which version people get, and installed Windows apps ask the same address for updates.
 
@@ -9,6 +9,8 @@ Last verified: December 28, 2026 (Windows 2.1.0; Mac 3.39).
 `windows/ui/` holds the app's own screens, built to match the Mac app (`Reply Queue/Mac` in the Everwood Inbox project) one for one. A change to a Mac screen needs the same change here. Only Shipping and Etsy settings is the website's own page, shown inside the app. Changes in `windows/` need a new version.
 
 Nothing private is in the installer. The inbox opens only for an admin with the code from the owner's Mac (Mail setup, Show code, Copy code). It reads the same scrambled copy as the phone. Tasks, Custom orders, Today and Mail setup come the same way, from Mac version 3.43 or newer. Their shapes are in `windows/ui/desk-types.ts`, which is a copy of the Mac project's `Phone/mac/desk-types.ts`, so keep the two the same. The Mac does the sending, the GPT work and the mail checks.
+
+An employee login sees only the dashboard, and so does the Mac app. Uninstalling keeps the sign-in, so a reinstall opens with the same login. The app's icon is `windows/assets/icon.ico`, made from the Mac project's `Icon/Inbox.iconset` without its clear border.
 
 The ready-made print labels and design pictures are packed into the app. A new one needs a new version.
 

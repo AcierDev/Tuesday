@@ -126,6 +126,7 @@ class Store extends Model {
       if (turn !== this.turn) return;
       if (me.status === UNAUTHORIZED) return void this.signOut(true);
       if (me.status !== OK || !me.data?.viewer) return;
+      if (me.data.viewer.kind !== "account") return void this.signOut(true);
       const wasAdmin = this.isAdmin;
       this.remember(me.data.viewer);
       // Someone who is no longer an admin keeps nothing of the inbox.

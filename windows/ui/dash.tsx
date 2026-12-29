@@ -1,10 +1,11 @@
 // The dashboard: its narrow strip on the left and the screen that is open.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
+import { version } from "../package.json";
 import { AskCorner } from "./ask-view.tsx";
 import { board, numbers } from "./board.ts";
 import { CalendarView } from "./calendar-view.tsx";
-import { C, covers, Ghost, hex, openMenu, menu, nothingOpen, placeOf, Popover, Symbol as Icon, T, useKey, V } from "./kit.tsx";
+import { Button, C, covers, Ghost, H, hex, openMenu, menu, nothingOpen, placeOf, Popover, Symbol as Icon, T, useKey, V } from "./kit.tsx";
 import { LabelSheet } from "./label-sheet.tsx";
 import { MorningBriefing, StatsView } from "./stats-view.tsx";
 import { PageShown, useModel, usePageShown } from "./model.ts";
@@ -34,6 +35,16 @@ const VIEWS: Record<Section, () => ComponentChildren> = {
   Orders: () => <OrdersView />, Planner: () => <PlannerView />, Calendar: () => <CalendarView />, Stats: () => <StatsView />, Shared: () => <SharedView />, Print: () => <PrintView />, "People and access": () => <PeopleView />,
   "Quick label": () => <QuickLabelView />, "Setup utility": () => <SetupView />, Calculator: () => <CalculatorView />, "Deleted orders": () => <DeletedView />, "Shipping and Etsy settings": () => <SitePage path="/settings" />,
 };
+/** Tells someone with an employee login whose login it is, and why the inbox isn't here. It opens by itself until they press OK once. */
+function LoginTag() {
+  const person = store.viewer, seen = `login-seen-${person?.id}`, [open, setOpen] = useState(() => !localStorage.getItem(seen));
+  if (!person) return null;
+  const close = () => { localStorage.setItem(seen, "1"); setOpen(false); };
+  return <><button type="button" class="login-tag" title={`Signed in as ${person.name}`} aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}><Icon name="person" size={14} /><span>{person.name}</span></button>
+    {open && <section class="login-card" aria-label="Your login"><T size={14} weight={600}>Signed in as {person.name}</T>
+      <T size={13} color={C.muted}>This is an employee login, so it shows the dashboard only. Today, Inbox, Tasks and Custom orders need an admin login.</T>
+      <H gap={8}><Button small prominent onClick={() => void store.signOut()}>Switch login</Button><Button small onClick={close}>OK</Button><T size={11.5} color={C.quiet} style={{ marginLeft: "auto" }}>Version {version}</T></H></section>}</>;
+}
 /** `alone` is the whole app for someone without the inbox. */
 export function Dashboard({ alone }: { alone?: boolean }) {
   useModel(nav, store);
@@ -97,7 +108,7 @@ function DashRail({ current, alone }: { current: Section | null; alone?: boolean
   /** The menu waits a little before it closes, so the pointer can cross over to it. */
   const hover = (at: DOMRect | null, wait: number) => { clearTimeout(turning.current); turning.current = window.setTimeout(() => setQuick(at), wait); };
   const tool = (icon: string, label: string, on: boolean, onClick: (event: MouseEvent) => void, more = {}) => <button type="button" key={label} class={`dash-tool${on ? " on" : ""}`} title={label} aria-label={label} onClick={onClick} {...more}><Icon name={icon} size={16} /></button>;
-  const settings = () => menu([{ name: store.viewer?.name ?? "", note: true }, store.isAdmin && { name: "People and access", onClick: () => nav.open("People and access") }, allowed("Deleted orders") && { name: "Deleted orders", onClick: () => nav.open("Deleted orders") },
+  const settings = () => menu([{ name: `${store.viewer?.name ?? ""} · ${store.isAdmin ? "Admin" : "Employee"} · ${version}`, note: true }, store.isAdmin && { name: "People and access", onClick: () => nav.open("People and access") }, allowed("Deleted orders") && { name: "Deleted orders", onClick: () => nav.open("Deleted orders") },
     allowed("Shipping and Etsy settings") && { name: "Shipping and Etsy settings", onClick: () => nav.open("Shipping and Etsy settings") }, "-",
     ...(current && SECTIONS[current].site ? [{ name: "Back", onClick: () => void sitePage.back() }, { name: "Reload this page", onClick: () => void sitePage.reload() }] : [{ name: "Check for changes", onClick: () => { board.refresh(); void board.refreshShipping(); } }]),
     "-", { name: "Sign out", onClick: () => void store.signOut() }]);
@@ -110,7 +121,7 @@ function DashRail({ current, alone }: { current: Section | null; alone?: boolean
     {allowed("Setup utility") && tool("gearshape.circle", "Table saw dashboard", false, () => openLink(SAW))}
     {tool("gearshape", "Settings", ["People and access", "Deleted orders", "Shipping and Etsy settings"].includes(current ?? ""), (event) => openMenu(event, settings(), "trailing"))}
   </V>
-    {alone && <div style={{ padding: "8px 4px" }}><PickupTag narrow /></div>}
+    {alone && <><LoginTag /><div style={{ padding: "8px 4px" }}><PickupTag narrow /></div></>}
     {quick && <Popover at={quick} edge="trailing" onClose={() => setQuick(null)} onMouseEnter={() => clearTimeout(turning.current)} onMouseLeave={() => hover(null, HOVER_CLOSE_MS)}><QuickPrints onClose={() => setQuick(null)} /></Popover>}
   </aside>;
 }
