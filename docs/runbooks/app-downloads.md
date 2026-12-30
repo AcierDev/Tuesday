@@ -1,6 +1,6 @@
 # App downloads
 
-Last verified: December 29, 2026 (Windows 2.2.0; Mac 3.39).
+Last verified: December 29, 2026 (Windows 2.4.2; Mac 3.48).
 
 `/download` is public and offers the desktop apps. `lib/app-downloads.ts` decides which version people get, and installed Windows apps ask the same address for updates.
 
@@ -32,7 +32,9 @@ Without a certificate, Windows may warn that it doesn't recognize the app. When 
 Built in the Everwood Inbox project's `Reply Queue` folder with `EVERWOOD_PUBLIC=1 ./Mac/release.sh`, which makes `Everwood <version>.zip`: the dashboard only, with its own bundle ID and data folder. The build stops if it finds the owner's addresses, chats or names on hold.
 
 1. It needs the owner's Developer ID Application certificate and the `everwood-inbox` notary profile, both in the owner's Keychain. Adding `EVERWOOD_RELEASE_TEST=1` tries it without them. Never publish a test build.
-2. Copy the ZIP to `Everwood-<version>.zip` and publish it as the GitHub release `mac-v<version>`.
-3. Set `MAC_VERSION` in `lib/app-downloads.ts` to match, then deploy. The release has to exist first.
+2. Check what is about to be public: the ZIP opens as `com.everwood.studio.dashboard`, `spctl -a -vv` says Notarized Developer ID, and the program holds no email addresses, home folders or keys.
+3. The script also writes `latest.json` (version, file, sha256, size). Name the ZIP `Everwood-<version>.zip` and use that name in `latest.json` too, because GitHub changes spaces in file names. Publish both as the GitHub release `mac-v<version>`.
+4. Set `MAC_VERSION` in `lib/app-downloads.ts` to match, then deploy. The release has to exist first.
+5. Signed out, check that `/download/mac/latest.json` and the ZIP open and that the ZIP's sha256 matches.
 
-The Mac app doesn't update itself. People download a new version from the page.
+From 3.48 on, installed copies look at `/download/mac/latest.json` every half hour and install a newer version by themselves at a quiet moment, by the same rules as Windows. They accept only a matching sha256, the same bundle ID and the owner's notarized signature, and put the old version back if the new one doesn't open. Copies up to 3.39 have no updater and need one download by hand. The owner's own Mac runs a private build that is never published.
