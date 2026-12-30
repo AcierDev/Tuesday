@@ -15,8 +15,8 @@ export type ThreadExtras = {
   held?: boolean; hold?: string;
   /** Not every reply can move between wordings. True when there is an older or a newer one. */
   older?: boolean; newer?: boolean;
-  /** Ask Codex. "writing" and "again" (connection dropped, trying once more) are under way. */
-  revising?: "" | "writing" | "again";
+  /** Ask Codex. "writing", "again" (connection dropped, trying once more) and "asking" (the Messages chat is looking up a missing fact, up to 10 minutes) are under way. */
+  revising?: "" | "writing" | "again" | "asking";
   /** Why the last revision failed, and what was asked for, for Try again. */
   revisionProblem?: string; revisionRequest?: string;
   /** Where a reply on its way is. "check" shows It was sent / It wasn't sent. */
@@ -161,7 +161,7 @@ export type DeskCommand =
   // Today
   | { type: "today.summary"; on: boolean }
   // Conversations. updatedAt is the Thread's, as in the phone's commands.
-  /** Ask Codex, keeping every wording. draft is what is in the box. Answers when the new wording is in place. */
+  /** Ask Codex, keeping every wording. draft is what is in the box. Answers when the new wording is in place, or as soon as the Messages chat is asked. */
   | { type: "rewrite"; thread: string; updatedAt: string; request: string; draft: string }
   | { type: "rewrite.stop"; thread: string; updatedAt: string }
   /** Clears the red line of a failed revision. */
