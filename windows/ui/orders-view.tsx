@@ -7,6 +7,7 @@ import { askDesk } from "./ask.ts";
 import { plannedOn, plannerDesk } from "./planner.ts";
 import { CalendarPill } from "./planner-view.tsx";
 import { board, isNewLabel, type LabelCount } from "./board.ts";
+import { unreadBoxes } from "./boxes.ts";
 import { days, format } from "./days.ts";
 import { C, Confirm, contextMenu, draggable, Field, Ghost, H, hex, openMenu, PageTitle, PillButton, PillSwitch, placeOf, Popover, Press, Symbol as Icon, T, useDrop, useKey, V, Button, menu, type MenuItem } from "./kit.tsx";
 import { BoxSheet } from "./label-sheet.tsx";
@@ -59,6 +60,8 @@ export function OrdersView() {
     {removing && <Confirm title="Delete this order?" text={`${customer(removing)} · ${artwork(removing)}\nIt moves to Deleted orders, where it can be restored.`} action="Delete" danger onYes={() => change(removing, { deleted: true }, `Deleted ${customer(removing)}`)} onClose={() => screen.set({ removing: null })} />}</V>;
 }
 
+/** On Request Boxes while there is a result nobody has opened. */
+function BoxDot() { const { ids } = useModel(unreadBoxes); return ids.size ? <i role="img" aria-label="New box plan" style={{ position: "absolute", top: 0, right: 0, width: 10, height: 10, borderRadius: "50%", background: hex(0x34d399) }} /> : null; }
 function Tools({ width, find }: { width: number; find: preact.RefObject<HTMLInputElement> }) {
   const screen = ordersScreen;
   const heading = <H gap={11}><PageTitle>Order Management</PageTitle>{allowed("Planner") && <PillSwitch options={[{ value: "Orders", name: "Orders" }, { value: "Planner", name: "Planner" }] as const} selected="Orders" pick={(one) => nav.open(one)} />}
@@ -66,7 +69,7 @@ function Tools({ width, find }: { width: number; find: preact.RefObject<HTMLInpu
   const types = <PillSwitch options={TYPES.map((type) => ({ value: type, name: type, count: badge(board.orders, type) }))} selected={screen.type} pick={(type) => screen.set({ type })} />;
   const buttons = <H gap={8} style={{ flex: "none" }}><label class="ov-search"><Icon name="magnifyingglass" size={13} /><input ref={find} placeholder="Search orders..." aria-label="Search orders" autocomplete="off" spellcheck={false} value={screen.search} onInput={(event) => screen.set({ search: event.currentTarget.value })} />
       {screen.search && <Press help="Clear search" style={{ color: C.muted }} onClick={() => screen.set({ search: "" })}><Icon name="xmark.circle" size={13} /></Press>}</label>
-    {store.can("request-boxes") && <PillButton name="Request Boxes" icon="shippingbox" onClick={() => screen.set({ boxes: true })} />}
+    {store.can("request-boxes") && <span style={{ position: "relative", display: "inline-flex" }}><PillButton name="Request Boxes" icon="shippingbox" onClick={() => screen.set({ boxes: true })} /><BoxDot /></span>}
     <PillButton name="New Order" icon="plus" primary disabled={board.state === "loading"} onClick={() => screen.set({ form: {} })} /></H>;
   return <V gap={10} pad={[11, 20]} align="center" bg={C.header} style={{ flex: "none", boxShadow: `inset 0 -1px ${hex(0x1f2937)}` }}>
     {width >= HEADER.oneRow ? <H gap={14} w="100%" justify="space-between">{heading}{types}{buttons}</H> : width >= HEADER.noCalendar ? <><H gap={14} w="100%" justify="space-between">{heading}{buttons}</H>{types}</> : <><H w="100%">{heading}</H><H w="100%">{buttons}</H>{types}</>}</V>;

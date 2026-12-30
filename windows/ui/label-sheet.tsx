@@ -1,7 +1,7 @@
 // Shipping labels for one order (LabelSheet.swift) and Request boxes (BoxSheet.swift).
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { board } from "./board.ts";
-import { boxCount, BOXES, boxSize, type BoxRequest } from "./boxes.ts";
+import { boxCount, BOXES, boxSize, unreadBoxes, type BoxRequest } from "./boxes.ts";
 import { dated, stamped } from "./calendar.ts";
 import { Area, Button, C, chooseFiles, Confirm, contextMenu, Field, Ghost, GhostLines, H, hex, HRule, menu, Middle, openMenu, Press, Segments, Sheet, Spacer, Spinner, Symbol as Icon, T, Tiny, useDrop, useKey, V, VRule, white } from "./kit.tsx";
 import { Model, useModel } from "./model.ts";
@@ -243,9 +243,9 @@ export function BoxSheet({ onClose }: { onClose: () => void }) {
   const seen = useRef(false), quantity = Math.trunc(Number(count)) || 0, size = finished ? boxSize(box.width, box.height, box.length) : boxSize(art.width, art.height), step = (by: number) => setCount(String(Math.min(MOST_BOXES, Math.max(1, quantity + by))));
   const load = async () => {
     const { status, data } = await send<{ requests: BoxRequest[] }>(BOXES);
-    if (status === 200 && Array.isArray(data?.requests)) { seen.current = true; setRecent(data.requests); } else if (!seen.current) setProblem("Couldn’t load recent requests.");
+    if (status === 200 && Array.isArray(data?.requests)) { seen.current = true; unreadBoxes.seen(); setRecent(data.requests); } else if (!seen.current) setProblem("Couldn’t load recent requests.");
   };
-  useEffect(() => { void load(); const timer = setInterval(() => void load(), REFRESH_MS); return () => clearInterval(timer); }, []);
+  useEffect(() => { unreadBoxes.open = true; void load(); const timer = setInterval(() => void load(), REFRESH_MS); return () => { unreadBoxes.open = false; clearInterval(timer); }; }, []);
   const change = async (path: string, method: string, json?: unknown) => {
     setBusy(true); setProblem("");
     const { ok, data } = await send<{ error?: string }>(path, { method, json });

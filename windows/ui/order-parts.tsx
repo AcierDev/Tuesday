@@ -2,11 +2,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 import { photos } from "./board.ts";
-import { artwork, catalogPhoto, company, crewNotes, customer, daysLeft, dueKey, dueLabel, hangsVertical, isTouchUpKit, messageDesign, panel, stateCode, tidyNotes, working, type Order, type Stage } from "./orders.ts";
+import { artwork, catalogPhoto, company, conversationOf, crewNotes, customer, daysLeft, dueKey, dueLabel, hangsVertical, isTouchUpKit, messageDesign, panel, receipt, stateCode, tidyNotes, working, type Order, type Stage } from "./orders.ts";
 import { days } from "./days.ts";
 import { C, H, hex, T, V } from "./kit.tsx";
 import { Model, useModel } from "./model.ts";
 import { openLink } from "./native.ts";
+import { nav } from "./nav.ts";
+import { inbox } from "./shelves.ts";
+import { store } from "./store.ts";
 import { Symbol } from "./symbols.tsx";
 
 export const STAGE_TINT: Record<Stage, string> = { New: hex(0x9ca3af), "On Deck": hex(0xeab308), Packaging: hex(0xef4444), "At The Door": hex(0xbef264), Done: hex(0x22a34a) };
@@ -23,7 +26,7 @@ export function sizeColor(size: string) {
 }
 
 /** A small mark on an order. Notes from the crew always show, even when other marks run out of room. */
-export type Tag = { text: string; icon?: string; tint: number; ink: number; keeps?: boolean };
+export type Tag = { text: string; icon?: string; tint: number; ink: number; keeps?: boolean; /** A sentence reads as plain text, so the short marks and the name stand out. */ quiet?: boolean };
 /** An instruction in the crew's own words. Common ones have their own color. */
 export function noteTag(words: string): Tag {
   const text = words.slice(0, 1).toUpperCase() + words.slice(1);
@@ -35,8 +38,7 @@ export function noteTag(words: string): Tag {
     case "center fade": return { text, tint: 0x06b6d4, ink: 0x67e8f9 };
     case "woodform": return { text: "WoodForm", tint: 0xc08457, ink: 0xf0c9a4 };
     case "vertical": return { text: "Vertical", icon: "arrow.up.and.down", tint: 0x3b82f6, ink: 0x93c5fd };
-    // A sentence gets an icon. "1/2" doesn't need one.
-    default: return { text, icon: words.includes(" ") ? "note.text" : undefined, tint: 0x818cf8, ink: 0xc7d2fe };
+    default: return words.includes(" ") ? { text, tint: 0x94a3b8, ink: 0x94a3b8, quiet: true } : { text, tint: 0x818cf8, ink: 0xc7d2fe };
   }
 }
 /** `plan` is "TODAY" or "TOMORROW" when the planner has it then. */
@@ -57,10 +59,17 @@ export function tagsOf(order: Order, plan?: string): Tag[] {
   return all.filter(({ text }) => !seen.has(text.toLowerCase()) && !!seen.add(text.toLowerCase()));
 }
 export const TagChip = ({ tag, lines = 2 }: { tag: Tag; lines?: number }) =>
-  <span class="tag" style={{ color: hex(tag.ink), background: hex(tag.tint, 0.17), boxShadow: `inset 0 0 0 1px ${hex(tag.tint, 0.28)}` }}>{tag.icon && <Symbol name={tag.icon} size={9} weight={2.4} style={{ opacity: 0.85, marginTop: 2 }} />}<T lines={lines}>{tag.text}</T></span>;
+  <span class={`tag${tag.quiet ? " quiet" : ""}`} data-keeps={tag.keeps} style={{ color: hex(tag.ink), ...(tag.quiet ? {} : { background: hex(tag.tint, 0.17), boxShadow: `inset 0 0 0 1px ${hex(tag.tint, 0.28)}` }) }}>{tag.icon && <Symbol name={tag.icon} size={9} weight={2.4} style={{ opacity: 0.85, marginTop: 2 }} />}<T lines={lines}>{tag.text}</T></span>;
+/** Opens the conversation an order's details came from: in the inbox when it's there, otherwise on Etsy. Never goes by name alone. */
+function MessageLink({ order }: { order: Order }) {
+  useModel(store);
+  const number = receipt(order), thread = number && store.sees("inbox") ? store.threads.find((one) => one.receipt === number) : undefined, link = conversationOf(order), help = `Open the message from ${customer(order) || "the customer"}`;
+  if (!thread && !link) return null;
+  return <button type="button" class="tag-link" title={help} aria-label={help} onKeyDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); hoverCard.hide(); if (thread) { inbox.jump(thread.id); nav.go("inbox"); } else openLink(link); }}><Symbol name="bubble.left" size={11} weight={2.4} /></button>;
+}
 /** The marks under a name. Marks past the last line are left out unless they keep their place. The card beside the name shows them all. */
 export function OrderTags({ order, plan, lines = 2 }: { order: Order; plan?: string; lines?: number }) {
-  const tags = tagsOf(order, plan), box = useRef<HTMLDivElement>(null), key = tags.map((tag) => tag.text).join("|");
+  const tags = tagsOf(order, plan), box = useRef<HTMLDivElement>(null), key = tags.map((tag) => tag.text).join("|"), first = tags.find((tag) => tag.quiet);
   useLayoutEffect(() => {
     const row = box.current;
     if (!row || lines === Infinity) return;
@@ -68,7 +77,7 @@ export function OrderTags({ order, plan, lines = 2 }: { order: Order; plan?: str
       const chips = [...row.children] as HTMLElement[];
       for (const chip of chips) chip.style.display = "";
       let tops: number[] = [];
-      chips.forEach((chip, at) => { if (!tops.includes(chip.offsetTop)) tops = [...tops, chip.offsetTop]; if (tops.length > lines && !tags[at].keeps) { chip.style.display = "none"; tops = tops.slice(0, lines); } });
+      chips.forEach((chip) => { if (!tops.includes(chip.offsetTop)) tops = [...tops, chip.offsetTop]; if (tops.length > lines && !chip.dataset.keeps) { chip.style.display = "none"; tops = tops.slice(0, lines); } });
     };
     fit();
     let width = row.clientWidth;
@@ -76,7 +85,7 @@ export function OrderTags({ order, plan, lines = 2 }: { order: Order; plan?: str
     watch.observe(row);
     return () => watch.disconnect();
   }, [key, lines]);
-  return tags.length ? <div class="tags" ref={box}>{tags.map((tag) => <TagChip key={tag.text} tag={tag} lines={lines === Infinity ? undefined : lines} />)}</div> : null;
+  return tags.length ? <div class="tags" ref={box}>{tags.map((tag) => { const chip = <TagChip key={tag.text} tag={tag} lines={lines === Infinity ? undefined : lines} />; return tag === first ? <span key={tag.text} class="tag-note" data-keeps><MessageLink order={order} />{chip}</span> : chip; })}</div> : null;
 }
 
 /** A catalog picture of the design, never the customer's own file. */

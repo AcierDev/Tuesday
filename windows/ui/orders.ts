@@ -272,6 +272,8 @@ export function applied(order: Order, updates: Changes): Order {
 export type Match = { order: Order; /** True for a matching receipt or conversation link. A shared name alone is only a suggestion. */ verified: boolean };
 /** What the matching needs to know about a conversation. */
 export type Talk = { id: string; name: string; link: string; receipt: string; summary: string; notice?: boolean };
+/** The conversation written in the order's notes. */
+export const conversationOf = (order: Order) => (order.notes ?? "").match(CONVERSATION)?.[0] ?? "";
 const CONVERSATION = /https:\/\/www\.etsy\.com\/messages\/[0-9]+/g;
 const nameKey = (name: string) => name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 /** Matches visible rows without searching every order note for each redraw. */

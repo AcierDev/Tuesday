@@ -2,6 +2,7 @@
 import { TIMING } from "./config.ts";
 import { notify, send } from "./native.ts";
 import { MAX_CUSTOM } from "./orders.ts";
+import { Model } from "./model.ts";
 import { store } from "./store.ts";
 
 /** done: the plan is ready. Nothing was ordered or cut. question: the owner has to answer first. */
@@ -32,6 +33,14 @@ export function boxNews(requests: BoxRequest[], told: Told | null, viewer: { id?
     news: !told ? [] : answered.filter((one) => told[one.id] !== one.result!.at && (viewer.role === "admin" || (one.byId === viewer.id && one.result!.kind === "done"))),
   };
 }
+/** Results nobody has looked at yet, for the dot on Request Boxes. */
+class Unread extends Model {
+  ids = new Set<string>();
+  open = false;
+  add(id: string) { if (!this.open) { this.ids.add(id); this.changed(); } }
+  seen() { if (this.ids.size) { this.ids.clear(); this.changed(); } }
+}
+export const unreadBoxes = new Unread();
 let looking = false;
 /** Also runs at sign-in, so what is already answered counts as old from then on. */
 export async function lookForBoxes() {
@@ -43,6 +52,7 @@ export async function lookForBoxes() {
   const key = `box-results-${viewer.id}`, saved = localStorage.getItem(key), { told, news } = boxNews(data.requests, saved ? JSON.parse(saved) as Told : null, viewer);
   // Saved first, so a computer that stops here stays quiet instead of repeating itself.
   localStorage.setItem(key, JSON.stringify(told));
+  for (const one of news) unreadBoxes.add(one.id);
   for (const one of news) void notify(one.result!.kind === "question" ? "Box Making has a question" : one.byId === viewer.id ? "Your box plan is ready" : `${one.by}’s box plan is ready`, `${boxCount(one.quantity)} · ${one.size}`, BOX_TAG);
 }
 export function watchBoxes() { setInterval(() => void lookForBoxes(), TIMING.boxesMs); }

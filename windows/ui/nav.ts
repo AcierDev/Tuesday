@@ -1,6 +1,6 @@
 // Which screen is showing, and what was asked of it.
 import { board, numbers, photos } from "./board.ts";
-import { lookForBoxes } from "./boxes.ts";
+import { lookForBoxes, unreadBoxes } from "./boxes.ts";
 import { Model } from "./model.ts";
 import { customer, type Order, type OrderType, type Stage } from "./orders.ts";
 import { store } from "./store.ts";
@@ -63,7 +63,7 @@ class OrdersScreen extends Model {
 export const ordersScreen = new OrdersScreen();
 
 /** Screens that keep something of the signed-in person add a way to forget it. */
-const forgets: (() => void)[] = [() => board.clear(), () => numbers.clear(), () => photos.clear(), () => nav.clear()];
+const forgets: (() => void)[] = [() => board.clear(), () => numbers.clear(), () => photos.clear(), () => nav.clear(), () => unreadBoxes.seen()];
 export const atSignOut = (forget: () => void) => { forgets.push(forget); };
 store.onSignOut = () => forgets.forEach((forget) => forget());
 store.onSignIn = () => { board.start(); void lookForBoxes(); };
