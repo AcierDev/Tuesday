@@ -2,10 +2,11 @@ import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import "./mac.css";
 import { board } from "./board.ts";
+import { BOX_TAG, watchBoxes } from "./boxes.ts";
 import { CustomOrdersView } from "./custom-view.tsx";
 import { Dashboard, Kept } from "./dash.tsx";
 import { InboxView } from "./inbox-view.tsx";
-import { Button, C, H, MenuLayer, PanelEdge, T, V, Field, hex } from "./kit.tsx";
+import { Button, C, covers, H, MenuLayer, PanelEdge, T, V, Field, hex } from "./kit.tsx";
 import { mac } from "./mac-data.ts";
 import { useModel, useSaved } from "./model.ts";
 import { onAlert, onExpired, onMenu, openLink, updates } from "./native.ts";
@@ -40,7 +41,6 @@ function Everything() {
   }, [page]);
   useEffect(() => {
     updates.onReady(setUpdate);
-    onAlert((tag) => { if (tag === "inbox") { inbox.open("inbox"); nav.go("inbox"); } else if (store.threads.some((one) => one.id === tag)) { inbox.jump(tag); nav.go("inbox"); } else nav.go("today"); });
     onMenu((name) => {
       const current = nav.page === "inbox" ? inbox.current() : undefined, shelf = (one: "all" | "inbox") => { inbox.open(one); nav.go("inbox"); };
       if (name === "today" || name === "tasks" || name === "custom" || name === "dashboard") nav.go(name);
@@ -67,4 +67,19 @@ function Root() {
 }
 render(<Root />, document.getElementById("app")!);
 onExpired(() => store.wake());
+onAlert((tag) => {
+  if (!store.viewer) return;
+  if (tag === BOX_TAG) { nav.open("Orders"); ordersScreen.set({ boxes: true }); }
+  else if (tag === "inbox") { inbox.open("inbox"); nav.go("inbox"); }
+  else if (store.threads.some((one) => one.id === tag)) { inbox.jump(tag); nav.go("inbox"); }
+  else nav.go("today");
+});
+watchBoxes();
+/** Boxes someone typed in. The Windows part asks before it restarts for an update. */
+const typed = new Set<HTMLInputElement | HTMLTextAreaElement>(), CHOICES = ["checkbox", "radio", "range"];
+document.addEventListener("input", ({ target }) => { if (target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && !CHOICES.includes(target.type))) typed.add(target); });
+Object.assign(window, { everwoodBusy: () => {
+  for (const one of typed) if (!one.isConnected || !one.value.trim()) typed.delete(one);
+  return covers.count > 0 || typed.size > 0;
+} });
 void store.start();

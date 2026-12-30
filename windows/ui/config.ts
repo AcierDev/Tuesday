@@ -9,6 +9,8 @@ export const TIMING = {
   /** Quicker while something is on its way to the Mac. */
   busyPollMs: 2_500,
   ordersMs: 45_000,
+  /** How often the app looks for answers from Box Making. */
+  boxesMs: 60_000,
   requestMs: 20_000,
   /** The Mac checks in about every 15 seconds. */
   macAwakeMs: 60_000,

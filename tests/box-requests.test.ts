@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { beforeEach, test } from "node:test";
 import { NextRequest } from "next/server";
 import { DELETE, PATCH } from "../app/api/box-requests/[id]/route";
+import { GET as seePicture, PUT as putPicture } from "../app/api/box-requests/[id]/picture/route";
 import { GET, POST } from "../app/api/box-requests/route";
 import { canOpen, EMPLOYEE_DEFAULT_AREAS, type Viewer } from "../lib/accounts/access-map";
 import { createAccount } from "../lib/accounts/admin";
@@ -94,4 +95,53 @@ test("the site password can't ask, and employees can't deliver", async () => {
   assert.equal((await GET(request(worker, "GET", undefined, "?waiting=1"))).status, 403);
   assert.equal(await move(worker, (await some())[0].id, "take"), 403);
   assert.equal((await GET(request(worker))).status, 200);
+});
+
+const RESULT = { kind: "done", text: "Plan ready.\nTwo folds.", sheets: 2, buy: "Tape", at: "2026-12-29T20:00:00Z" };
+const report = async (session: string, id: string, result: object = {}) => (await PATCH(request(session, "PATCH", { action: "report", result: { ...RESULT, ...result } }), context(id))).status;
+const upload = async (session: string, id: string, bytes: number[] | Uint8Array, at = RESULT.at) => (await putPicture(new NextRequest(`http://localhost/api/box-requests/${id}/picture?at=${encodeURIComponent(at)}`,
+  { method: "PUT", headers: { cookie: session }, body: new Uint8Array(bytes) }), context(id))).status;
+const look = (session: string, id: string) => seePicture(request(session), context(id));
+const PICTURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3];
+const taken = async () => { const id = randomUUID(); await ask(worker, { id }); await move(admin, id, "take"); return id; };
+
+test("a result goes back to the request, newest first wins, and repeats change nothing", async () => {
+  const id = await taken();
+  assert.equal(await report(admin, id), 200);
+  const [saved] = await some("");
+  assert.deepEqual([saved.state, saved.result], ["sent", { ...RESULT, picture: false, at: "2026-12-29T20:00:00.000Z" }]);
+  assert.equal(await report(admin, id, { text: "Same time" }), 200);
+  assert.equal((await some(""))[0].result?.text, RESULT.text);
+  assert.equal(await report(admin, id, { at: "2026-12-29T19:00:00Z" }), 409);
+  assert.equal(await report(admin, id, { kind: "question", text: "Which paper?", sheets: null, buy: "", at: "2026-12-29T21:00:00Z" }), 200);
+  assert.equal((await some(""))[0].result?.kind, "question");
+});
+
+test("results come only from an admin's Mac, for a request it took, and are checked", async () => {
+  const id = await taken(), waiting = randomUUID();
+  assert.equal(await report(worker, id), 403);
+  assert.equal(await report(admin, randomUUID()), 404);
+  await ask(worker, { id: waiting });
+  assert.equal(await report(admin, waiting), 409);
+  for (const bad of [{ kind: "made" }, { text: " " }, { text: "a".repeat(2001) }, { sheets: 1.5 }, { sheets: 1000 }, { buy: "a".repeat(301) }, { at: "soon" }, { at: "2999-01-01T00:00:00Z" }]) assert.equal(await report(admin, id, bad), 400, JSON.stringify(bad));
+});
+
+test("the plan's picture belongs to its result, and only people with the button see it", async () => {
+  const id = await taken();
+  assert.equal(await upload(admin, id, PICTURE), 409);
+  await report(admin, id);
+  assert.equal(await upload(worker, id, PICTURE), 403);
+  assert.equal(await upload(admin, id, [...Buffer.from("<svg onload=1>")]), 415);
+  assert.equal(await upload(admin, id, new Uint8Array(BOX_REQUEST_LIMITS.maxPictureBytes + 1)), 413);
+  assert.equal(await upload(admin, randomUUID(), PICTURE), 404);
+  assert.equal(await upload(admin, id, PICTURE), 200);
+  assert.equal((await some(""))[0].result?.picture, true);
+  const seen = await look(worker, id);
+  assert.deepEqual([seen.status, seen.headers.get("content-type"), [...new Uint8Array(await seen.arrayBuffer())]], [200, "image/png", PICTURE]);
+  const without = await createAccount(accounts, { name: "none", username: "none", password: "made-up-password", role: "employee", areas: ["orders"] });
+  assert.equal((await look(`${SITE_ACCESS_COOKIE}=${await createAccountToken(without, SECRET)}`, id)).status, 403);
+  assert.equal((await look("", id)).status, 403);
+  await report(admin, id, { at: "2026-12-29T22:00:00Z" });
+  assert.equal((await look(worker, id)).status, 404);
+  assert.equal((await some(""))[0].result?.picture, false);
 });

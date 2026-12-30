@@ -11,11 +11,14 @@ const { apiAddress, destination, fileName, screenFile, usableBounds } = require(
 const SITE = (!app.isPackaged && process.env.EVERWOOD_SITE) || config.SITE;
 const SELF_CHECK = process.argv.find((value) => value.startsWith("--self-check="))?.split("=")[1];
 /** Used by the build to try the unattended update without waiting for the computer to be idle. */
-const UPDATE_AT_ONCE = process.argv.includes("--update-at-once");
+const QUIET_FLAG = "--update-quiet-s=", quietFlag = process.argv.find((one) => one.startsWith(QUIET_FLAG));
+/** The build's update test waits seconds instead of minutes. */
+const QUIET_S = quietFlag ? Number(quietFlag.slice(QUIET_FLAG.length)) : config.UPDATE_QUIET_S, QUIET_CHECK_MS = quietFlag ? 1000 : config.UPDATE_QUIET_CHECK_MS;
 const SCREENS = path.join(__dirname, "screens");
 const OFFLINE_PAGE = path.join(__dirname, "offline.html");
 const ABORTED = -3; // Chromium's code for a page load replaced by another one.
 const windowFile = () => path.join(app.getPath("userData"), "window.json");
+const updateFile = () => path.join(app.getPath("userData"), "update.json");
 
 const secretsFile = () => path.join(app.getPath("userData"), "secrets.json");
 
@@ -64,7 +67,14 @@ function writeSecrets(change) {
   writeFileSync(secretsFile(), safeStorage.encryptString(JSON.stringify({ ...readSecrets(), ...change })));
 }
 
-async function askSite(route, method, body, { type, bearer, binary } = {}) {
+/** Changes on their way to the site. An update waits for them. */
+let saving = 0;
+async function askSite(route, method, ...rest) {
+  if (method === "GET") return askOnce(route, method, ...rest);
+  saving++;
+  try { return await askOnce(route, method, ...rest); } finally { saving--; }
+}
+async function askOnce(route, method, body, { type, bearer, binary } = {}) {
   const url = apiAddress(route, SITE);
   if (!url) throw new Error("Not a dashboard address.");
   const long = binary || body instanceof Uint8Array || (body !== undefined && type);
@@ -327,20 +337,47 @@ async function checkForUpdates(asked) {
   }
 }
 
+/** True when nobody would lose anything: no one at the computer, nothing being saved or printed, no form or typed words left open. */
+async function isQuiet() {
+  const idle = powerMonitor.getSystemIdleTime();
+  if (idle < QUIET_S || saving || printing || BrowserWindow.getAllWindows().length > 1) return false;
+  // Something left open for hours doesn't hold up the update any longer.
+  if (idle >= config.UPDATE_IDLE_S) return true;
+  // The website's own pages can't say whether something was typed in them.
+  if (page) return false;
+  const busy = await main?.webContents.executeJavaScript("window.everwoodBusy?.() ?? false").catch(() => true);
+  return !busy && !saving && !printing && powerMonitor.getSystemIdleTime() >= QUIET_S;
+}
+/** An update that didn't take isn't tried again right away, or the app would keep restarting. */
+function triedLately(version) {
+  try {
+    const last = JSON.parse(readFileSync(updateFile(), "utf8"));
+    return last.version === version && Date.now() - last.at < config.UPDATE_RETRY_MS;
+  } catch {
+    return false;
+  }
+}
+async function installWhenQuiet() {
+  if (!readyVersion || triedLately(readyVersion) || !(await isQuiet())) return;
+  try {
+    writeFileSync(updateFile(), JSON.stringify({ version: readyVersion, at: Date.now() }));
+  } catch {
+    return;
+  }
+  ACTIONS.installUpdate();
+}
+
 function startUpdates() {
   if (!app.isPackaged || SELF_CHECK) return;
   ({ autoUpdater: updater } = require("electron-updater"));
   updater.autoInstallOnAppQuit = true;
   updater.on("error", () => undefined);
-  // It installs when the app closes, when someone presses Update ready, or once nobody is around.
+  // It installs by itself at a quiet moment, or when the app closes or someone presses Update ready.
   updater.on("update-downloaded", ({ version }) => {
     readyVersion = version;
     main?.webContents.send("update", version);
-    if (UPDATE_AT_ONCE) ACTIONS.installUpdate();
   });
-  setInterval(() => {
-    if (readyVersion && powerMonitor.getSystemIdleTime() >= config.UPDATE_IDLE_S) ACTIONS.installUpdate();
-  }, config.UPDATE_IDLE_CHECK_MS);
+  setInterval(() => void installWhenQuiet(), QUIET_CHECK_MS);
   void checkForUpdates(false);
   setInterval(() => void checkForUpdates(false), config.UPDATE_CHECK_MS);
 }

@@ -68,6 +68,6 @@ export const config = {
   runtime: "nodejs",
   // Browsers read the app manifest and its icons without the sign-in cookie.
   // Next cuts off a larger upload that is still arriving when this has run, so the
-  // phone link's uploads skip it. Those routes check for a signed-in admin themselves.
-  matcher: ["/((?!api/phone-link/(?:mac|files|commands|device)(?:/|$)|_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest$|app-icon/).*)"],
+  // phone link's uploads and box pictures skip it. Those routes check who is signed in themselves.
+  matcher: ["/((?!api/phone-link/(?:mac|files|commands|device)(?:/|$)|api/box-requests/[^/]+/picture$|_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest$|app-icon/).*)"],
 };

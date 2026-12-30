@@ -39,7 +39,7 @@ Anyone with **Buy label button** turned on can ask for an order's label from its
 
 ## Request boxes button
 
-In the Mac app, anyone with **Request boxes button** turned on can ask for a box size and count. The request waits in `box-requests-<mode>`, and the admin's Mac passes it once to the owner's Box Making chat. That chat waits for the owner's OK. This server never orders anything. A request can be taken back until a Mac picks it up.
+In the Mac and Windows apps, anyone with **Request boxes button** turned on can ask for a box size and count. The request waits in `box-requests-<mode>`, and the admin's Mac passes it once to the owner's Box Making chat. That chat waits for the owner's OK. This server never orders anything. A request can be taken back until a Mac picks it up. When the chat is done or has a question, the admin's Mac reports it back (`action: "report"`, then the picture to `/api/box-requests/<id>/picture`, kept in `box-pictures-<mode>`). Whoever asked gets an alert when the plan is ready. Admins hear about every request, and only they hear about a question.
 
 ## Phone app
 

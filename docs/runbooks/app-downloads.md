@@ -14,7 +14,7 @@ An employee login sees the dashboard, plus any of Today, Inbox, Tasks and Custom
 
 The ready-made print labels and design pictures are packed into the app. A new one needs a new version.
 
-Installed apps look for a new version every hour and download it. It installs when the app closes, when someone presses **Update ready**, or after two hours with nobody at the computer. The numbers are in `windows/config.cjs`.
+Installed apps look for a new version every half hour, download it and install it by themselves at a quiet moment: nobody at the computer for five minutes, nothing being saved or printed, and no open form or typed words. After two hours an open form no longer holds it up. It also installs when the app closes or someone presses **Update ready**. A version that didn't take is tried again a day later. The numbers are in `windows/config.cjs`.
 
 1. Raise `version` in `windows/package.json` and `WINDOWS_VERSION` in `lib/app-downloads.ts` together. A test compares them.
 2. Push the branch. The **Windows app** workflow builds the installer, installs it on a clean Windows machine, opens it, updates the published version to it, and updates it to a pretend newer one.

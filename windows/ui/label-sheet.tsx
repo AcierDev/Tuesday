@@ -1,12 +1,12 @@
 // Shipping labels for one order (LabelSheet.swift) and Request boxes (BoxSheet.swift).
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { board } from "./board.ts";
+import { boxCount, BOXES, boxSize, type BoxRequest } from "./boxes.ts";
 import { dated, stamped } from "./calendar.ts";
-import { Area, Button, C, chooseFiles, Confirm, contextMenu, Field, Ghost, GhostLines, H, hex, HRule, menu, Middle, Press, Segments, Sheet, Spacer, Spinner, Symbol as Icon, T, Tiny, useDrop, useKey, V, VRule, white } from "./kit.tsx";
+import { Area, Button, C, chooseFiles, Confirm, contextMenu, Field, Ghost, GhostLines, H, hex, HRule, menu, Middle, openMenu, Press, Segments, Sheet, Spacer, Spinner, Symbol as Icon, T, Tiny, useDrop, useKey, V, VRule, white } from "./kit.tsx";
 import { Model, useModel } from "./model.ts";
 import { copy, openLink, saveFile, send, sendForBytes, uploadForm } from "./native.ts";
-import { ChoiceField } from "./order-form.tsx";
-import { artwork, clean, customer, parcelLabel, SIZES, type Order } from "./orders.ts";
+import { artwork, customer, parcelLabel, SIZES, type Order } from "./orders.ts";
 import { drawPage, openPdf, printPdfs, type Pdf } from "./print.ts";
 import { store } from "./store.ts";
 
@@ -216,15 +216,33 @@ function BuyLabel({ desk }: { desk: LabelDesk }) {
 
 // MARK: Request boxes
 
-const MOST_BOXES = 200, MAX_NOTE = 1_000;
-type BoxRequest = { id: string; size: string; text: string; by: string; state: string; at: string; quantity: number };
+const MOST_BOXES = 200, MAX_NOTE = 1_000, PICTURE_WIDTH = 150;
 const BOX_STATE: Record<string, string> = { waiting: "Waiting for the shop Mac", sending: "Sending" };
+const boxState = ({ state, result }: BoxRequest) => (result ? (result.kind === "done" ? "Done" : "Waiting for Akiva’s answer") : BOX_STATE[state] ?? "In the Box Making chat");
+const NO_SIZE = { width: "", height: "", length: "" };
+/** The plan the chat drew. Pressing it opens it large. */
+function BoxPicture({ one }: { one: BoxRequest }) {
+  const [url, setUrl] = useState(""), [large, setLarge] = useState(false), at = one.result!.at;
+  useEffect(() => {
+    let here = true, made = "";
+    void sendForBytes(`${BOXES}/${one.id}/picture`).then((bytes) => { if (here && bytes) setUrl((made = URL.createObjectURL(new Blob([bytes])))); });
+    return () => { here = false; setUrl(""); if (made) URL.revokeObjectURL(made); };
+  }, [one.id, at]);
+  if (!url) return null;
+  return <><Press label="Open the plan’s picture" onClick={() => setLarge(true)}><img src={url} alt="Box plan" draggable={false} style={{ display: "block", width: PICTURE_WIDTH, borderRadius: 6 }} /></Press>
+    {large && <Sheet label="Box plan" onClose={() => setLarge(false)} bg={C.page}><V style={{ width: "min(980px, 94vw)", height: "min(700px, 92vh)" }}><H gap={10} pad={[0, 16]} h={54}><T size={14.5} weight={600}>{boxCount(one.quantity)} · {one.size}</T><Spacer /><Button onClick={() => setLarge(false)}>Done</Button></H><HRule />
+      <V grow align="center" justify="center" pad={10} style={{ minHeight: 0 }}><img src={url} alt="Box plan" draggable={false} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", minHeight: 0 }} /></V></V></Sheet>}</>;
+}
+function BoxAnswer({ one }: { one: BoxRequest }) {
+  const { text, sheets, buy, picture } = one.result!;
+  return <V gap={4} pad={[4, 0, 0, 0]}><T size={13} style={{ whiteSpace: "pre-wrap", userSelect: "text" }}>{text}</T>{sheets !== null && <T size={13}>{sheets} cardboard sheet{sheets === 1 ? "" : "s"}</T>}{buy && <T size={13}>To buy: {buy}</T>}{picture && <BoxPicture one={one} />}</V>;
+}
 /** Asks the owner's Box Making chat for boxes. Nothing is ordered here. */
 export function BoxSheet({ onClose }: { onClose: () => void }) {
-  const [id, setId] = useState(() => crypto.randomUUID()), [typed, setTyped] = useState(""), [count, setCount] = useState("1"), [note, setNote] = useState(""), [recent, setRecent] = useState<BoxRequest[] | null>(null), [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
-  const seen = useRef(false), quantity = Math.trunc(Number(count)) || 0, size = clean(typed), step = (by: number) => setCount(String(Math.min(MOST_BOXES, Math.max(1, quantity + by))));
+  const [id, setId] = useState(() => crypto.randomUUID()), [finished, setFinished] = useState(false), [art, setArt] = useState(NO_SIZE), [box, setBox] = useState(NO_SIZE), [count, setCount] = useState("1"), [note, setNote] = useState(""), [recent, setRecent] = useState<BoxRequest[] | null>(null), [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
+  const seen = useRef(false), quantity = Math.trunc(Number(count)) || 0, size = finished ? boxSize(box.width, box.height, box.length) : boxSize(art.width, art.height), step = (by: number) => setCount(String(Math.min(MOST_BOXES, Math.max(1, quantity + by))));
   const load = async () => {
-    const { status, data } = await send<{ requests: BoxRequest[] }>("/api/box-requests");
+    const { status, data } = await send<{ requests: BoxRequest[] }>(BOXES);
     if (status === 200 && Array.isArray(data?.requests)) { seen.current = true; setRecent(data.requests); } else if (!seen.current) setProblem("Couldn’t load recent requests.");
   };
   useEffect(() => { void load(); const timer = setInterval(() => void load(), REFRESH_MS); return () => clearInterval(timer); }, []);
@@ -237,15 +255,19 @@ export function BoxSheet({ onClose }: { onClose: () => void }) {
   };
   const ask = async () => {
     if (quantity < 1 || quantity > MOST_BOXES) return setProblem(`Choose from 1 to ${MOST_BOXES} boxes.`);
-    if (await change("/api/box-requests", "POST", { id, size, text: note, quantity })) { setId(crypto.randomUUID()); setTyped(""); setCount("1"); setNote(""); }
+    if (await change(BOXES, "POST", { id, size, text: note, quantity })) { setId(crypto.randomUUID()); (finished ? setBox : setArt)(NO_SIZE); setCount("1"); setNote(""); }
   };
   const title = (text: string) => <T size={13} weight={600} color={C.muted}>{text}</T>;
-  return <Sheet stay label="Request boxes" w={470} h={500} onClose={onClose}><T size={20} weight={700} style={{ padding: "20px 22px 14px" }}>Request boxes</T>
-    <V gap={13} pad={[0, 22, 16, 22]} size={14} style={{ flex: "none" }}><H gap={14} align="end"><V gap={5} grow>{title("Artwork size")}<ChoiceField label="Artwork size" value={typed} options={SIZES} close={false} onInput={setTyped} /></V>
-        <V gap={5}>{title("How many")}<H gap={4}><Field label="How many" value={count} width={56} style={{ textAlign: "right" }} onInput={(text) => setCount(text.replace(/\D/g, ""))} /><span class="ls-stepper"><button type="button" aria-label="More" disabled={quantity >= MOST_BOXES} onClick={() => step(1)}><Icon name="chevron.up" size={9} /></button><button type="button" aria-label="Fewer" disabled={quantity <= 1} onClick={() => step(-1)}><Icon name="chevron.down" size={9} /></button></span></H></V></H>
+  const measured = (label: string, value: string, put: (text: string) => void) => <V key={label} gap={5} grow style={{ minWidth: 0 }}>{title(label)}<Field label={label} placeholder="—" value={value} width="100%" onInput={put} /></V>;
+  return <Sheet stay label="Request boxes" w={470} h={535} onClose={onClose}><T size={20} weight={700} style={{ padding: "20px 22px 14px" }}>Request boxes</T>
+    <V gap={13} pad={[0, 22, 16, 22]} size={14} style={{ flex: "none" }}><H gap={10}><Segments options={[{ value: 0, name: "Artwork" }, { value: 1, name: "Finished box" }]} selected={finished ? 1 : 0} pick={(value) => setFinished(!!value)} disabled={busy} /><Spacer />
+        {!finished && <button type="button" class="sys" disabled={busy} onClick={(event) => openMenu(event, SIZES.map((name) => ({ name, onClick: () => { const [width, height] = name.split(" x "); setArt({ ...NO_SIZE, width, height }); } })))}>Preset</button>}</H>
+      <H gap={12} align="end">{finished ? <>{measured("Length (in)", box.length, (length) => setBox({ ...box, length }))}{measured("Width (in)", box.width, (width) => setBox({ ...box, width }))}{measured("Height (in)", box.height, (height) => setBox({ ...box, height }))}</>
+        : <>{measured("Width", art.width, (width) => setArt({ ...art, width }))}{measured("Height", art.height, (height) => setArt({ ...art, height }))}</>}
+        <V gap={5}>{title("Boxes")}<H gap={4}><Field label="Boxes" value={count} width={56} style={{ textAlign: "right" }} onInput={(text) => setCount(text.replace(/\D/g, ""))} /><span class="ls-stepper"><button type="button" aria-label="More" disabled={quantity >= MOST_BOXES} onClick={() => step(1)}><Icon name="chevron.up" size={9} /></button><button type="button" aria-label="Fewer" disabled={quantity <= 1} onClick={() => step(-1)}><Icon name="chevron.down" size={9} /></button></span></H></V></H>
       <Area label="Note, such as when you need them" min={44} max={80} value={note} onInput={(text) => setNote(text.slice(0, MAX_NOTE))} /><T size={13} color={C.muted}>Goes to the Box Making chat. Nothing is ordered until it’s approved.</T></V><HRule />
     <V grow scroll gap={9} pad={[14, 22]}><Tiny>Recent requests</Tiny>{!recent ? <GhostLines rows={2} /> : !recent.length ? <T size={13.5} color={C.muted}>None yet</T> : recent.map((one) => <H key={one.id} align="start" gap={8} pad={10} r={8} bg={white(0.05)}>
-      <V gap={3} grow><T size={14} weight={600}>{one.quantity} box{one.quantity === 1 ? "" : "es"} for {one.size}</T>{one.text && <T size={13} lines={3}>{one.text}</T>}<T size={13} color={C.muted}>{one.by} · {BOX_STATE[one.state] ?? "In the Box Making chat"}</T></V>
-      {one.state === "waiting" && (store.isAdmin || one.by === store.viewer?.name) && <Button disabled={busy} onClick={() => void change(`/api/box-requests/${one.id}`, "DELETE")}>Cancel</Button>}</H>)}</V><HRule />
+      <V gap={3} grow><T size={14} weight={600}>{boxCount(one.quantity)} · {one.size}</T>{one.text && <T size={13} lines={3}>{one.text}</T>}<T size={13} color={C.muted}>{one.by} · {boxState(one)}</T>{one.result && <BoxAnswer one={one} />}</V>
+      {one.state === "waiting" && (store.isAdmin || one.by === store.viewer?.name) && <Button disabled={busy} onClick={() => void change(`${BOXES}/${one.id}`, "DELETE")}>Cancel</Button>}</H>)}</V><HRule />
     <H gap={10} h={56} pad={[0, 22]} style={{ flex: "none" }}>{problem && <T size={13} color={C.amber} lines={2}>{problem}</T>}<Spacer /><Button cancel onClick={onClose}>Done</Button><Button main disabled={busy || !size} onClick={() => void ask()}>Send request</Button></H></Sheet>;
 }

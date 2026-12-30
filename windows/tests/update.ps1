@@ -48,6 +48,6 @@ $start = $published -replace "windows-v", ""
 Wait-For "installed the published $start" { "$(Installed)" -like "$start*" }
 
 Update-From (Resolve-Path dist).Path $Version
-Update-From (Resolve-Path next).Path $NextVersion @("--update-at-once")
+Update-From (Resolve-Path next).Path $NextVersion @("--update-quiet-s=1")
 Wait-For "opened again by itself after updating" { Get-Process Everwood -ErrorAction SilentlyContinue }
 Get-Process Everwood | Stop-Process -Force

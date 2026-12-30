@@ -248,10 +248,10 @@ test("only an admin shares conversations, and only known fields are kept", async
   }
 });
 
-test("only the app manifest and icons skip the sign-in check", () => {
+test("only the app manifest, icons and uploads that check for themselves skip the sign-in check", () => {
   const checked = (path: string) => new RegExp(`^${middlewareConfig.matcher[0]}$`).test(path);
-  for (const path of ["/manifest.webmanifest", "/app-icon/192.png", "/app-icon/512.png"]) assert.equal(checked(path), false, path);
-  for (const path of ["/", "/orders", "/api/items", "/api/accounts", "/manifest", "/app-iconx", "/images/hanging-examples.png"]) assert.equal(checked(path), true, path);
+  for (const path of ["/manifest.webmanifest", "/app-icon/192.png", "/app-icon/512.png", "/api/box-requests/abc/picture"]) assert.equal(checked(path), false, path);
+  for (const path of ["/", "/orders", "/api/items", "/api/accounts", "/api/box-requests", "/api/box-requests/abc", "/api/box-requests/abc/picture/x", "/manifest", "/app-iconx", "/images/hanging-examples.png"]) assert.equal(checked(path), true, path);
 });
 
 test("a sign-in in use never runs out, and an unused one eventually does", async () => {

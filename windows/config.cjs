@@ -27,10 +27,13 @@ module.exports = {
   /** Live changes to orders: when to connect again, and how long a silent connection counts as open. */
   CHANGES: { path: "/api/items/changes", reconnectMs: 15_000, idleMs: 70_000 },
   PRINT_LOAD_MS: 30_000,
-  UPDATE_CHECK_MS: 60 * 60 * 1000,
-  /** A downloaded update installs by itself once nobody has touched the computer for this long. */
+  UPDATE_CHECK_MS: 30 * 60 * 1000,
+  /** A downloaded update installs by itself once nobody has touched the computer for this long and nothing is open or on its way. */
+  UPDATE_QUIET_S: 5 * 60,
+  UPDATE_QUIET_CHECK_MS: 60 * 1000,
+  /** After this long it installs even with a form left open. */
   UPDATE_IDLE_S: 2 * 60 * 60,
-  UPDATE_IDLE_CHECK_MS: 5 * 60 * 1000,
+  UPDATE_RETRY_MS: 24 * 60 * 60 * 1000,
   SAVE_WINDOW_MS: 500,
   SELF_CHECK_MS: 60_000,
 };
