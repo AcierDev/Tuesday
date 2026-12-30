@@ -1,6 +1,9 @@
 // The list of conversations and the one that is open.
-import { useEffect, useRef } from "preact/hooks";
-import { board } from "./board.ts";
+import { Fragment } from "preact";
+import { memo } from "preact/compat";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { board, type Context } from "./board.ts";
+import { format, HERE } from "./days.ts";
 import { C, contextMenu, fade, H, hex, HRule, menu, openMenu, PanelEdge, Press, SearchField, Spacer, Symbol as Icon, T, useKey, V, Button } from "./kit.tsx";
 import { HoldNotice, Identity, ink, shortDate, SourceMark, stateLabel, UrgentChip } from "./inbox-parts.tsx";
 import { useModel, useSaved } from "./model.ts";
@@ -9,20 +12,30 @@ import { holdOf, inbox, isPinned, oneLine, SHELVES, snippet, SOURCES, stateOf } 
 import { store, type Thread } from "./store.ts";
 
 const LIST: [number, number] = [240, 520], LIST_WIDTH = 300, READING = 520;
-function RowCard({ thread, active }: { thread: Thread; active: boolean }) {
-  const state = stateOf(thread), hold = holdOf(thread), waiting = ["ready", "needs"].includes(state), row = useRef<HTMLButtonElement>(null);
+/** Cards built at a time, and how far below the window the next ones are made ready. */
+const PAGE = 40, AHEAD_PX = 1600;
+type CardProps = { thread: Thread; active: boolean; state: string; pinned: boolean; orders: Context; /** Dates read differently the next day. */ today: string };
+/** Drawn again only when something on this card changes. */
+const RowCard = memo(function RowCard({ thread, active, state, pinned, orders }: CardProps) {
+  const hold = holdOf(thread), waiting = ["ready", "needs"].includes(state), row = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (active) row.current?.scrollIntoView({ block: "nearest" }); }, [active]);
   return <button type="button" ref={row} class={`row-card${active ? " on" : ""}`} aria-current={active || undefined} style={{ "--ink": ink(state) }} onClick={() => inbox.select(thread.id)} onContextMenu={contextMenu(() => menu([
     waiting && { name: "Mark as sent", onClick: () => inbox.mark(thread, "sent") }, (waiting || state === "alert") && { name: "Mark as read", onClick: () => inbox.mark(thread, "read") },
     thread.markedSent ? { name: "Undo sent mark", onClick: () => inbox.mark(thread, "undo") } : state === "closed" && { name: "Restore to inbox", onClick: () => inbox.mark(thread, "undo") },
-    { name: isPinned(thread) ? "Unpin" : "Pin", onClick: () => inbox.pin(thread) }]))}>
-    <H gap={9}><Identity thread={thread} /><T size={14.5} weight={600} lines={1}>{thread.name}</T><SourceMark source={thread.source} /><Spacer />{isPinned(thread) && <Icon name="pin.fill" size={11} color={C.accent} />}</H>
+    { name: pinned ? "Unpin" : "Pin", onClick: () => inbox.pin(thread) }]))}>
+    <H gap={9}><Identity thread={thread} /><T size={14.5} weight={600} lines={1}>{thread.name}</T><SourceMark source={thread.source} /><Spacer />{pinned && <Icon name="pin.fill" size={11} color={C.accent} />}</H>
     <H gap={9} align="baseline"><T size={14} weight={600} lines={1} style={{ flex: 1 }}>{thread.subject}</T><T size={12} color={C.muted} wide>{shortDate(thread.updatedAt)}</T></H>
-    {!thread.notice && <MessageOrderLine thread={thread} />}
+    {!thread.notice && <MessageOrderLine orders={orders} />}
     {hold ? <HoldNotice reason={hold.reason} compact /> : <T size={13} color={C.muted} lines={2} style={{ lineHeight: 1.32 }}>{oneLine(snippet(thread))}</T>}
     <H gap={6} size={12} color={C.quiet}>{(!hold || !waiting) && <><i class="dot" style={{ background: ink(state) }} /><T weight={500} color={ink(state)} wide>{stateLabel(state)}</T></>}{waiting && thread.urgency && <UrgentChip urgency={thread.urgency} />}<Spacer />
       {!!thread.files.length && <><Icon name="paperclip" size={12} />{thread.files.length}</>}{thread.messages.length > 1 && <><Icon name="bubble.left" size={12} style={{ marginLeft: 4 }} />{thread.messages.length}</>}</H>
   </button>;
+});
+/** Builds the next cards before the end of the list comes into view. */
+function MoreCards({ onNear }: { onNear: () => void }) {
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => { const watch = new IntersectionObserver((seen) => { if (seen.some((one) => one.isIntersecting)) onNear(); }, { root: end.current!.parentElement, rootMargin: `${AHEAD_PX}px` }); watch.observe(end.current!); return () => watch.disconnect(); }, []);
+  return <div ref={end} style={{ height: 1 }} />;
 }
 /** Outgoing replies stay above the list, whichever shelf is open. */
 export function SendingStrip() {
@@ -37,7 +50,8 @@ export function SendingStrip() {
         <T size={11.5} weight={500} lines={1} style={{ maxWidth: 68 }}>{one.name}</T></Press>; })}</H></V>;
 }
 function ThreadList({ list, current }: { list: Thread[]; current?: Thread }) {
-  const field = useRef<HTMLInputElement>(null), mark = inbox.lastMark;
+  const field = useRef<HTMLInputElement>(null), mark = inbox.lastMark, view = `${inbox.shelf}|${inbox.source}|${inbox.search}`, [more, setMore] = useState({ view, count: PAGE }), today = format({ dateStyle: "short" }, HERE).format(new Date());
+  const built = Math.max(more.view === view ? more.count : PAGE, list.findIndex((one) => one.id === current?.id) + 1), cards = list.slice(0, built);
   useEffect(() => { if (inbox.find) field.current?.focus(); }, [inbox.find]);
   const sources = (event: MouseEvent) => openMenu(event, SOURCES.map((name) => ({ name, checked: name === inbox.source, onClick: () => inbox.set({ source: name }) })));
   return <V grow bg={C.rail} style={{ position: "relative", height: "100%" }}><div class="strip" />
@@ -45,7 +59,7 @@ function ThreadList({ list, current }: { list: Thread[]; current?: Thread }) {
     <div style={{ padding: "13px 16px 14px" }}><SearchField label="Search all threads" value={inbox.search} onInput={(search) => inbox.set({ search })} input={field} width="100%" /></div>
     {inbox.source !== "All" && <H justify="center" pad={[0, 0, 10, 0]}><button type="button" class="sys" title="Show every source" aria-label={`Stop filtering by ${inbox.source}`} onClick={() => inbox.set({ source: "All" })}><H gap={7}><SourceMark source={inbox.source} size={14} />×</H></button></H>}
     <SendingStrip /><HRule />
-    <V grow scroll pad={9} gap={5}>{list.map((thread, at) => <><RowCard key={thread.id} thread={thread} active={thread.id === current?.id} />{at < list.length - 1 && <HRule m={[0, 13]} />}</>)}
+    <V grow scroll pad={9} gap={5}>{cards.map((thread, at) => <Fragment key={thread.id}><RowCard thread={thread} active={thread.id === current?.id} state={stateOf(thread)} pinned={isPinned(thread)} orders={board.context(thread)} today={today} />{at < list.length - 1 && <HRule m={[0, 13]} />}</Fragment>)}{built < list.length && <MoreCards key={`${view}|${built}`} onNear={() => setMore({ view, count: built + PAGE })} />}
       {!list.length && <T center color={C.muted} style={{ paddingTop: 38 }}>{inbox.search ? "No matching threads." : inbox.going().length ? "No other conversations here." : "No threads here yet."}</T>}</V>
     {mark && <H gap={10} pad={[11, 14]} r={12} bg={hex(0x1c2a44)} border={hex(0x9acffd, 0.35)} style={{ position: "absolute", left: 10, right: 10, bottom: 10, boxShadow: `inset 0 0 0 1px ${hex(0x9acffd, 0.35)}, 0 4px 24px rgb(0 0 0 / 45%)` }} size={14} weight={600}><Icon name={mark.sent ? "checkmark" : "envelope.open"} size={14} color={C.accent} /><V gap={1} grow><T lines={1}>{mark.name}</T><T size={10} weight={400} color={C.muted}>{mark.sent ? "Marked as sent" : "Marked as read"}</T></V><Press style={{ color: C.accent }} onClick={() => inbox.undoMark()}>Undo</Press></H>}
   </V>;

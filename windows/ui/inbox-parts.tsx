@@ -1,5 +1,6 @@
 // Small pieces the inbox, Today and Tasks share.
 import { photos } from "./board.ts";
+import { format, HERE } from "./days.ts";
 import { C, fade, H, hex, Symbol as Icon, T, V } from "./kit.tsx";
 import { useModel } from "./model.ts";
 import { HOLD_TITLE } from "./shelves.ts";
@@ -15,7 +16,7 @@ export const UrgentChip = ({ urgency }: { urgency: string }) => <H gap={4} pad={
 export function shortDate(at: string, time = false) {
   const date = new Date(at);
   if (!at || Number.isNaN(date.getTime())) return "";
-  const part = (options: Intl.DateTimeFormatOptions) => date.toLocaleString("en-US", options), clock = part({ hour: "numeric", minute: "2-digit" }), now = new Date(), before = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const part = (options: Intl.DateTimeFormatOptions) => format(options, HERE).format(date), clock = part({ hour: "numeric", minute: "2-digit" }), now = new Date(), before = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
   if (date.toDateString() === now.toDateString()) return time ? `Today, ${clock}` : clock;
   if (date.toDateString() === before.toDateString()) return time ? `Yesterday, ${clock}` : "Yesterday";
   const day = part({ month: "short", day: "numeric", ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });

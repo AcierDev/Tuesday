@@ -1,5 +1,5 @@
 import { render } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import "./mac.css";
 import { board } from "./board.ts";
 import { BOX_TAG, watchBoxes } from "./boxes.ts";
@@ -7,7 +7,6 @@ import { CustomOrdersView } from "./custom-view.tsx";
 import { Dashboard, Kept } from "./dash.tsx";
 import { InboxView } from "./inbox-view.tsx";
 import { Button, C, covers, H, MenuLayer, PanelEdge, T, V, Field, hex } from "./kit.tsx";
-import { mac } from "./mac-data.ts";
 import { useModel, useSaved } from "./model.ts";
 import { onAlert, onExpired, onMenu, openLink, updates } from "./native.ts";
 import { nav, opens, ordersScreen, type Page } from "./nav.ts";
@@ -30,7 +29,7 @@ function SignIn() {
       <Field type="password" label="Password" value={password} onInput={setPassword} onEnter={() => void go()} />{(problem || store.notice) && <T color={hex(0xff9f0a)} center>{problem || store.notice}</T>}<Button prominent disabled={!ready} onClick={() => void go()}>{busy ? "Signing in…" : "Sign in"}</Button></V></form></V></V>;
 }
 function Everything() {
-  const { page } = useModel(nav, inbox, mac), [saved, setSaved] = useSaved("rail-width", RAIL_WIDTH), [visited, setVisited] = useState<Page[]>([]), [window_, setWindow] = useState(innerWidth), [sheet, setSheet] = useState<"" | "activity" | "setup" | "task">(""), [update, setUpdate] = useState("");
+  const { page } = useModel(nav), [saved, setSaved] = useSaved("rail-width", RAIL_WIDTH), [visited, setVisited] = useState<Page[]>([]), [window_, setWindow] = useState(innerWidth), [sheet, setSheet] = useState<"" | "activity" | "setup" | "task">(""), [update, setUpdate] = useState("");
   const width = Math.min(RAIL[1], Math.max(RAIL[0], saved)), onSetup = () => setSheet("setup");
   useEffect(() => { const measure = () => setWindow(innerWidth); addEventListener("resize", measure); return () => removeEventListener("resize", measure); }, []);
   useEffect(() => {
@@ -55,9 +54,10 @@ function Everything() {
       else if (SHOPS[name]) openLink(SHOPS[name]);
     });
   }, []);
-  const views: [Page, () => preact.ComponentChildren][] = [["dashboard", () => <Dashboard />], ["today", () => <TodayView onSetup={onSetup} onActivity={() => setSheet("activity")} />], ["tasks", () => <TasksView onSetup={onSetup} />], ["custom", () => <CustomOrdersView onSetup={onSetup} />], ["inbox", () => <InboxView room={window_ - width} onSetup={onSetup} />]];
+  // Made once, so a press in one page doesn't draw the others again. Each page follows its own data.
+  const room = window_ - width, views = useMemo<[Page, preact.VNode][]>(() => [["dashboard", <Dashboard />], ["today", <TodayView onSetup={onSetup} onActivity={() => setSheet("activity")} />], ["tasks", <TasksView onSetup={onSetup} />], ["custom", <CustomOrdersView onSetup={onSetup} />]], []), messages = useMemo(() => <InboxView room={room} onSetup={onSetup} />, [room]);
   return <><SideRail width={width} update={update} onActivity={() => setSheet("activity")} onSetup={onSetup} onUpdate={() => void updates.install()} /><PanelEdge width={width} shown={width} range={RAIL} standard={RAIL_WIDTH} onChange={setSaved} />
-    <div class="grow" style={{ position: "relative" }}>{views.filter(([name]) => opens(name) && (name === page || visited.includes(name))).map(([name, view]) => <Kept key={name} shown={name === page}>{view()}</Kept>)}</div>
+    <div class="grow" style={{ position: "relative" }}>{[...views, ["inbox", messages] as const].filter(([name]) => opens(name) && (name === page || visited.includes(name))).map(([name, view]) => <Kept key={name} shown={name === page}>{view}</Kept>)}</div>
     {sheet === "activity" && store.sees("inbox") && <ActivityPanel onClose={() => setSheet("")} />}{sheet === "setup" && <SetupPanel onClose={() => setSheet("")} />}{sheet === "task" && store.sees("tasks") && <TaskEditor thread={nav.page === "inbox" ? inbox.current() : undefined} onClose={() => setSheet("")} />}</>;
 }
 function Root() {

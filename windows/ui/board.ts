@@ -9,7 +9,20 @@ const TIMING = { refreshMs: 120_000, changeMs: 400, refusalMs: 5_000, shippingMs
 const DONE_PAGE = 50, MAX_REFUSALS = 2, NEW_LABEL_HOURS = 12, HOUR_MS = 3_600_000, PAST_MOST = "20";
 export type LabelCount = { total: number; unused?: number; latestCreatedAt?: number | null };
 export const isNewLabel = (count?: LabelCount) => !!count?.latestCreatedAt && Date.now() >= count.latestCreatedAt && Date.now() - count.latestCreatedAt < NEW_LABEL_HOURS * HOUR_MS;
+/** The same data as before keeps its old objects, so only what changed is drawn again. */
+const texts = new WeakMap<object, string>(), textOf = (one: object) => { let text = texts.get(one); if (text === undefined) texts.set(one, text = JSON.stringify(one)); return text; };
+function keepOrders(old: Order[], next: Order[]) {
+  const before = new Map(old.map((one) => [one.id, one])), list = next.map((one) => { const was = before.get(one.id); return was && textOf(was) === textOf(one) ? was : one; });
+  return list.length === old.length && list.every((one, at) => one === old[at]) ? old : list;
+}
+function keepAll<Value extends object>(old: Record<string, Value>, next: Record<string, Value>) {
+  const list = Object.entries(next).map(([key, one]) => [key, old[key] && textOf(old[key]) === textOf(one) ? old[key] : one] as const);
+  return list.length === Object.keys(old).length && list.every(([key, one]) => one === old[key]) ? old : Object.fromEntries(list);
+}
 type Undo = { text: string; order: Order; deletion: boolean };
+
+type Past = { at: number; found: Match[] | null; failed: boolean };
+export type Context = { matches: Match[]; past: Match[]; primary?: Match; extra: number; none: string; /** The search of finished orders it was made with. */ kept?: Past };
 
 class Board extends Model {
   state: "loading" | "ready" | "failed" = "loading";
@@ -75,7 +88,7 @@ class Board extends Model {
     if (status === 200 && Array.isArray(data)) {
       const next = data.filter((one) => one && typeof one.id === "string" && one.id);
       this.ordersAllowed = true;
-      if (JSON.stringify(next) !== JSON.stringify(this.orders)) this.orders = next;
+      this.orders = keepOrders(this.orders, next);
       this.checked = Date.now(); this.refusals = 0; this.state = "ready";
     } else if (status === 401) {
       // One refusal can be a hiccup while the server restarts. Two in a row mean the sign-in is over.
@@ -136,12 +149,13 @@ class Board extends Model {
     if (tracking.status === 200 && Array.isArray(tracking.data)) {
       const parcels: Record<string, Parcel[]> = {};
       for (const row of tracking.data) if (row.orderId) parcels[row.orderId] = [...(parcels[row.orderId] ?? []), ...(row.trackers ?? [])];
-      this.parcels = parcels;
+      this.parcels = keepAll(this.parcels, parcels);
     }
     // Both lists are needed to know that an order has no label.
     if (turn <= this.edits && old.status === 200 && old.data?.files && fresh.status === 200 && fresh.data?.summaries) {
-      this.labelCounts = fresh.data.summaries;
-      this.labeled = new Set([...old.data.files.flatMap(ordersOfLabel), ...Object.entries(fresh.data.summaries).filter(([, one]) => one.total > 0).map(([id]) => id)]);
+      this.labelCounts = keepAll(this.labelCounts, fresh.data.summaries);
+      const labeled = new Set([...old.data.files.flatMap(ordersOfLabel), ...Object.entries(fresh.data.summaries).filter(([, one]) => one.total > 0).map(([id]) => id)]);
+      if (labeled.size !== this.labeled.size || [...labeled].some((id) => !this.labeled.has(id))) this.labeled = labeled;
     }
     this.changed();
   }
@@ -221,7 +235,10 @@ class Board extends Model {
     this.indexed = [this.orders, this.done];
     this.index = new MatchIndex(this.orders); this.finished = new MatchIndex(this.done ?? []);
   }
-  private past = new Map<string, { at: number; found: Match[] | null; failed: boolean }>();
+  private past = new Map<string, Past>();
+  /** Answers of context(), kept until the orders behind them change. */
+  private contexts = new WeakMap<Talk, Context>();
+  private contextsFrom: unknown[] = [];
   private searches = (talk: Talk) => [/^https:\/\/www\.etsy\.com\/[^?#]*?([^/?#]+)\/?(?:[?#]|$)/.exec(talk.link)?.[1], talk.name.split(" ").filter(Boolean).length > 1 ? talk.name : ""].filter((one): one is string => !!one);
   /** Looks through finished orders for this customer. Only opening a conversation asks for it. */
   async loadPast(talk: Talk) {
@@ -238,12 +255,21 @@ class Board extends Model {
     this.changed();
   }
   /** The orders for a conversation. `none` says why there aren't any. */
-  context(talk: Talk): { matches: Match[]; past: Match[]; primary?: Match; extra: number; none: string } {
+  context(talk: Talk): Context {
     this.reindex();
-    const kept = this.past.get(talk.id), matches = this.index.matches(talk), seen = new Set(matches.map((one) => one.order.id));
+    const kept = this.past.get(talk.id), from = [this.orders, this.done, this.state, this.ordersAllowed];
+    if (from.some((one, at) => one !== this.contextsFrom[at])) { this.contexts = new WeakMap(); this.contextsFrom = from; }
+    const known = this.contexts.get(talk);
+    if (known && known.kept === kept) return known;
+    const made = this.makeContext(talk, kept);
+    this.contexts.set(talk, made);
+    return made;
+  }
+  private makeContext(talk: Talk, kept?: Past): Context {
+    const matches = this.index.matches(talk), seen = new Set(matches.map((one) => one.order.id));
     const past = newestFirst([...this.finished.matches(talk, true), ...(kept?.found ?? [])].filter((one) => !seen.has(one.order.id) && !!seen.add(one.order.id)));
     const why = this.state === "loading" ? "Checking orders…" : this.state === "failed" || !this.ordersAllowed ? "Orders unavailable" : kept?.failed ? "Past orders unavailable" : !kept?.found && this.searches(talk).length ? "No open order" : "No order found";
-    return { matches, past, primary: matches.find((one) => one.verified) ?? past.find((one) => one.verified) ?? matches[0] ?? past[0], extra: Math.max(0, matches.length + past.length - 1),
+    return { kept, matches, past, primary: matches.find((one) => one.verified) ?? past.find((one) => one.verified) ?? matches[0] ?? past[0], extra: Math.max(0, matches.length + past.length - 1),
       none: talk.receipt ? `Order #${talk.receipt} · Details unavailable` : why };
   }
 }

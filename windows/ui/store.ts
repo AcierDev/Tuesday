@@ -423,7 +423,7 @@ class Store extends Model {
   stopping(thread: Thread) { return this.asks.some((ask) => ask.type === "stop" && ask.thread === thread.id && ask.version === thread.updatedAt && ["saving", "waiting", "taken"].includes(ask.state)); }
 
   /** The newest send for this version of the conversation. */
-  sendOf(thread: Thread) { return [...this.asks].reverse().find((ask) => (ask.type === "send" || ask.type === "confirm") && ask.thread === thread.id && ask.version === thread.updatedAt); }
+  sendOf(thread: Thread) { return this.asks.findLast((ask) => (ask.type === "send" || ask.type === "confirm") && ask.thread === thread.id && ask.version === thread.updatedAt); }
   draftOf(thread: Thread) {
     const mine = this.drafts[thread.id];
     return mine?.version === thread.updatedAt ? mine.body : thread.draft;

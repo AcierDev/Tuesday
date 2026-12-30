@@ -5,7 +5,7 @@ import { C, H, hex, HRule, Press, Spacer, Symbol as Icon, T, Tiny, fade } from "
 import { useModel } from "./model.ts";
 import { nav, opens, SECTIONS, type Page } from "./nav.ts";
 import { dueOrders } from "./orders.ts";
-import { count, inbox, SHELVES, type Shelf } from "./shelves.ts";
+import { counts, inbox, SHELVES, type Shelf } from "./shelves.ts";
 import { mac } from "./mac-data.ts";
 import { store } from "./store.ts";
 
@@ -21,8 +21,9 @@ function Item({ name, icon, tint, on, amount, big, onClick }: { name: string; ic
 }
 export function SideRail({ width, update, onActivity, onSetup, onUpdate }: { width: number; update: string; onActivity: () => void; onSetup: () => void; onUpdate: () => void }) {
   useModel(nav, board, inbox, mac, store);
-  const amounts: Partial<Record<Page, number>> = { today: mac.tasksDue + count("inbox"), tasks: mac.tasksOpen, custom: mac.customCount, dashboard: dueOrders(board.orders).all.length };
-  const shelf = (one: Shelf) => <Item key={one} name={SHELVES[one].name} icon={SHELVES[one].icon} tint={TINTS[one]} amount={count(one)} on={nav.page === "inbox" && inbox.shelf === one && !inbox.search} onClick={() => { inbox.open(one); nav.go("inbox"); }} />;
+  const held = counts();
+  const amounts: Partial<Record<Page, number>> = { today: mac.tasksDue + held.inbox, tasks: mac.tasksOpen, custom: mac.customCount, dashboard: dueOrders(board.orders).all.length };
+  const shelf = (one: Shelf) => <Item key={one} name={SHELVES[one].name} icon={SHELVES[one].icon} tint={TINTS[one]} amount={held[one]} on={nav.page === "inbox" && inbox.shelf === one && !inbox.search} onClick={() => { inbox.open(one); nav.go("inbox"); }} />;
   const [status, good] = mac.status(), gmail = mac.setup?.gmail, webPage = nav.page === "dashboard" && !!nav.section && !!SECTIONS[nav.section].site;
   return <nav class="rail" style={{ width }}>
     <div class="strip" />

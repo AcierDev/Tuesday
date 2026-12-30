@@ -67,23 +67,26 @@ function MessageLink({ order }: { order: Order }) {
   if (!thread && !link) return null;
   return <button type="button" class="tag-link" title={help} aria-label={help} onKeyDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); hoverCard.hide(); if (thread) { inbox.jump(thread.id); nav.go("inbox"); } else openLink(link); }}><Symbol name="bubble.left" size={11} weight={2.4} /></button>;
 }
+const fitting = new WeakMap<Element, { lines: number; width: number }>();
+/** Fits the marks of every row that changed width in one go, before they are drawn. Measuring row by row makes the page work out its layout again for each. */
+const fitter = new ResizeObserver((all) => {
+  const rows = all.flatMap(({ target, contentRect: { width } }) => { const one = fitting.get(target); if (!one || !width || one.width === width) return []; one.width = width; return [{ chips: [...target.children] as HTMLElement[], lines: one.lines }]; });
+  for (const { chips } of rows) for (const chip of chips) if (chip.style.display) chip.style.display = "";
+  const over = rows.filter(({ chips, lines }) => new Set(chips.map((chip) => chip.offsetTop)).size > lines);
+  for (const { chips, lines } of over) {
+    let tops: number[] = [];
+    for (const chip of chips) { if (!tops.includes(chip.offsetTop)) tops = [...tops, chip.offsetTop]; if (tops.length > lines && !chip.dataset.keeps) { chip.style.display = "none"; tops = tops.slice(0, lines); } }
+  }
+});
 /** The marks under a name. Marks past the last line are left out unless they keep their place. The card beside the name shows them all. */
 export function OrderTags({ order, plan, lines = 2 }: { order: Order; plan?: string; lines?: number }) {
   const tags = tagsOf(order, plan), box = useRef<HTMLDivElement>(null), key = tags.map((tag) => tag.text).join("|"), first = tags.find((tag) => tag.quiet);
   useLayoutEffect(() => {
     const row = box.current;
     if (!row || lines === Infinity) return;
-    const fit = () => {
-      const chips = [...row.children] as HTMLElement[];
-      for (const chip of chips) chip.style.display = "";
-      let tops: number[] = [];
-      chips.forEach((chip) => { if (!tops.includes(chip.offsetTop)) tops = [...tops, chip.offsetTop]; if (tops.length > lines && !chip.dataset.keeps) { chip.style.display = "none"; tops = tops.slice(0, lines); } });
-    };
-    fit();
-    let width = row.clientWidth;
-    const watch = new ResizeObserver(() => { if (row.clientWidth !== width) { width = row.clientWidth; fit(); } });
-    watch.observe(row);
-    return () => watch.disconnect();
+    fitting.set(row, { lines, width: 0 });
+    fitter.observe(row);
+    return () => fitter.unobserve(row);
   }, [key, lines]);
   return tags.length ? <div class="tags" ref={box}>{tags.map((tag) => { const chip = <TagChip key={tag.text} tag={tag} lines={lines === Infinity ? undefined : lines} />; return tag === first ? <span key={tag.text} class="tag-note" data-keeps><MessageLink order={order} />{chip}</span> : chip; })}</div> : null;
 }

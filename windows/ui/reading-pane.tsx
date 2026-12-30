@@ -1,7 +1,7 @@
 // One conversation: its messages, the customer's orders, and the reply. The Mac app's ReadingPane, OrderContext and ShipmentView.
 import { Fragment } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { board } from "./board.ts";
+import { board, type Context } from "./board.ts";
 import { LIMITS } from "./config.ts";
 import { days } from "./days.ts";
 import type { DeskCommand } from "./desk-types.ts";
@@ -23,8 +23,7 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 
 // MARK: The customer's orders
 
-export function MessageOrderLine({ thread }: { thread: Thread }) {
-  const { primary, extra, none } = board.context(thread);
+export function MessageOrderLine({ orders: { primary, extra, none } }: { orders: Context }) {
   if (!primary) return <H gap={6} color={C.quiet}><Icon name="shippingbox" size={12} /><T size={12}>{none}</T></H>;
   return <H gap={8} size={12}><DesignPhoto order={primary.order} /><V gap={2}><H gap={4}>{!active(primary.order) && <Icon name="clock.arrow.circlepath" size={11} color={C.muted} />}<T weight={600} lines={1}>{messageDesign(primary.order)}</T>
     {!primary.verified && <span style={{ font: "500 10.5px Geist", color: C.amber, background: hex(0xffbf70, 0.11), padding: "1px 5px", borderRadius: 99, whiteSpace: "nowrap" }}>Same name</span>}{extra > 0 && <T color={C.accent} wide>+{extra}</T>}</H>

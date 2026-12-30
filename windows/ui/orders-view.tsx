@@ -42,13 +42,16 @@ export function OrdersView() {
   useEffect(() => {
     const { target } = screen;
     if (!target || !shown) return;
-    const timer = setTimeout(() => { section(target)?.scrollIntoView({ block: "start", behavior: "smooth" }); screen.set({ target: null }); }, JUMP_MS);
+    const timer = setTimeout(() => { const goal = section(target);
+      goal?.scrollIntoView({ block: "start", behavior: "smooth" });
+      // Rows passed on the way get their real height, which moves the goal a little.
+      list.current?.addEventListener("scrollend", () => goal?.scrollIntoView({ block: "start" }), { once: true }); screen.set({ target: null }); }, JUMP_MS);
     return () => clearTimeout(timer);
   }, [screen.target, shown]);
   const empty = !board.orders.length;
   useEffect(() => {
     if (empty || !shown || screen.opened || screen.target) return;
-    const timer = setTimeout(() => { screen.opened = true; section("Done")?.scrollIntoView({ block: "end" }); }, JUMP_MS);
+    const timer = setTimeout(() => { screen.opened = true; const goal = section("Done"), land = () => goal?.scrollIntoView({ block: "end" }); land(); requestAnimationFrame(land); }, JUMP_MS);
     return () => clearTimeout(timer);
   }, [empty, shown]);
   const removing = screen.removing, asks = store.can("ask");

@@ -2,6 +2,8 @@
 export const SHOP_ZONE = "America/Los_Angeles";
 const DAY_MS = 86_400_000, DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const kept = new Map<string, Intl.DateTimeFormat>();
+/** This computer's own time zone. */
+export const HERE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 /** Making a formatter is slow, so each one is kept. */
 export function format(options: Intl.DateTimeFormatOptions, zone = SHOP_ZONE) {
   const key = zone + JSON.stringify(options);

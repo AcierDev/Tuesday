@@ -44,11 +44,17 @@ export function snippet(thread: Thread) {
   if (last?.body) return (last.us ? "You · " : "") + last.body;
   return thread.summary && !holdOf(thread) ? thread.summary : "Open the original conversation.";
 }
-function matches(thread: Thread, search: string) {
-  const query = search.trim().toLowerCase(), ship = thread.shipment;
-  return !query || [thread.name, thread.subject, thread.summary, thread.notes, thread.note, store.draftOf(thread), thread.source, ...thread.messages.map((one) => one.body), ...thread.files.map((one) => one.name),
-    ...(ship ? [ship.order, `#${ship.order}`, ship.carrier, ship.title, ship.eta, ...ship.links.map((one) => one.number)] : [])].some((one) => one.toLowerCase().includes(query));
+/** Everything a search looks through, except the draft being written. A changed conversation arrives as a new object. */
+const searchable = new WeakMap<Thread, string>();
+function wordsOf(thread: Thread) {
+  const known = searchable.get(thread), ship = thread.shipment;
+  if (known !== undefined) return known;
+  const words = [thread.name, thread.subject, thread.summary, thread.notes, thread.note, thread.source, ...thread.messages.map((one) => one.body), ...thread.files.map((one) => one.name),
+    ...(ship ? [ship.order, `#${ship.order}`, ship.carrier, ship.title, ship.eta, ...ship.links.map((one) => one.number)] : [])].join("\n").toLowerCase();
+  searchable.set(thread, words);
+  return words;
 }
+function matches(thread: Thread, search: string) { const query = search.trim().toLowerCase(); return !query || wordsOf(thread).includes(query) || store.draftOf(thread).toLowerCase().includes(query); }
 
 class Inbox extends Model {
   shelf: Shelf = "inbox"; search = ""; source = "All"; selected = ""; tab: "Conversation" | "Files" | "Notes" = "Conversation";
@@ -108,4 +114,9 @@ class Inbox extends Model {
 }
 export const inbox = new Inbox();
 atSignOut(() => inbox.clear());
-export const count = (shelf: Shelf) => store.threads.filter((one) => has(shelf, stateOf(one), isPinned(one), !!one.notice)).length;
+/** How many conversations each shelf holds. */
+export function counts() {
+  const all = Object.fromEntries(Object.keys(SHELVES).map((shelf) => [shelf, 0])) as Record<Shelf, number>, shelves = Object.keys(SHELVES) as Shelf[];
+  for (const one of store.threads) { const state = stateOf(one), pinned = isPinned(one); for (const shelf of shelves) if (has(shelf, state, pinned, !!one.notice)) all[shelf]++; }
+  return all;
+}
