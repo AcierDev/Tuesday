@@ -23,7 +23,7 @@ import { SharedView } from "./shared-view.tsx";
 import { store } from "./store.ts";
 import { CalculatorView, DeletedView, QuickLabelView, SetupView } from "./tools-view.tsx";
 
-const KEEP_MS = 20 * 60_000, HOVER_OPEN_MS = 250, HOVER_CLOSE_MS = 400, HEALTH = { good: 85, bad: 60 }, DEBT = { good: 5, fair: 15 };
+const KEEP_MS = 20 * 60_000, HOVER_OPEN_MS = 250, HOVER_CLOSE_MS = 400, NAME_MS = 150, NAME_GAP = 8, HEALTH = { good: 85, bad: 60 }, DEBT = { good: 5, fair: 15 };
 const GREEN = hex(0x34d399), AMBER = hex(0xfbbf24), RED = hex(0xf87171), SLATE = hex(0x94a3b8);
 
 /** Keeps a page ready after someone leaves it, so coming back doesn't build it again. */
@@ -102,19 +102,33 @@ function Metrics() {
     <Metric name="Forecast" value={forecast ? forecast.toLocaleString("en-US") : ""} unit="sq/day" tint={forecast ? hex(0xa78bfa) : SLATE} waiting={forecast === null} path="/stats/glued" help={forecast === null ? "Forecast is loading" : `Glue pace: ${forecast.toLocaleString("en-US")} squares per working day, over the last 30 days with recent days counted double. Set once a day.`} />
     <Metric name="Glued" value={glued ? glued.toLocaleString("en-US") : ""} unit="today" tint={glued ? GREEN : SLATE} waiting={glued === null} path="/stats/glued" help={glued === null ? "Glued today is loading" : `Glued today: ${glued.toLocaleString("en-US")} square${plural(glued)} across ${gluedOrders} order${plural(gluedOrders)}`} /></>;
 }
+/** The name of the icon under the pointer. Pages Windows draws would cover it, so there the button's own tip shows the name. */
+function useNames(on: boolean) {
+  const [name, setName] = useState<{ text: string; x: number; y: number } | null>(null), timer = useRef(0), open = useRef(false);
+  open.current = !!name;
+  const show = (button?: HTMLElement | null) => {
+    clearTimeout(timer.current);
+    if (!on || !button) return setName(null);
+    const { right, top, height } = button.getBoundingClientRect(), next = { text: button.dataset.name!, x: right + NAME_GAP, y: top + height / 2 };
+    if (open.current) setName(next); else timer.current = window.setTimeout(() => setName(next), NAME_MS);
+  };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return { tag: on && name && <span class="name-tag" aria-hidden="true" style={{ left: name.x, top: name.y }}>{name.text}</span>, watch: { onMouseOver: (event: MouseEvent) => show((event.target as Element).closest<HTMLElement>("[data-name]")), onMouseLeave: () => show(), onMouseDown: () => show(), onWheel: () => show() } };
+}
 function DashRail({ current, alone }: { current: Section | null; alone?: boolean }) {
   useModel(board, store);
   const [quick, setQuick] = useState<DOMRect | null>(null), turning = useRef(0), counts = (stage: Stage) => board.orders.filter((order) => stageOf(order) === stage).length;
   /** The menu waits a little before it closes, so the pointer can cross over to it. */
   const hover = (at: DOMRect | null, wait: number) => { clearTimeout(turning.current); turning.current = window.setTimeout(() => setQuick(at), wait); };
-  const tool = (icon: string, label: string, on: boolean, onClick: (event: MouseEvent) => void, more = {}) => <button type="button" key={label} class={`dash-tool${on ? " on" : ""}`} title={label} aria-label={label} onClick={onClick} {...more}><Icon name={icon} size={16} /></button>;
+  const drawn = !!current && !!SECTIONS[current].site, names = useNames(!drawn), named = (label: string) => (drawn ? { title: label } : { "data-name": label });
+  const tool = (icon: string, label: string, on: boolean, onClick: (event: MouseEvent) => void, more = {}) => <button type="button" key={label} class={`dash-tool${on ? " on" : ""}`} {...(label === "Print" ? {} : named(label))} aria-label={label} onClick={onClick} {...more}><Icon name={icon} size={16} /></button>;
   const settings = () => menu([{ name: `${store.viewer?.name ?? ""} · ${store.isAdmin ? "Admin" : "Employee"} · ${version}`, note: true }, store.isAdmin && { name: "People and access", onClick: () => nav.open("People and access") }, allowed("Deleted orders") && { name: "Deleted orders", onClick: () => nav.open("Deleted orders") },
     allowed("Shipping and Etsy settings") && { name: "Shipping and Etsy settings", onClick: () => nav.open("Shipping and Etsy settings") }, "-",
     ...(current && SECTIONS[current].site ? [{ name: "Back", onClick: () => void sitePage.back() }, { name: "Reload this page", onClick: () => void sitePage.reload() }] : [{ name: "Check for changes", onClick: () => { board.refresh(); void board.refreshShipping(); } }]),
     "-", { name: "Sign out", onClick: () => void store.signOut() }]);
-  return <aside class="dash-rail"><div class="strip" /><V align="center" gap={6} pad={[9, 0, 9, 0]} grow scroll class="quiet-scroll">
+  return <aside class="dash-rail" {...names.watch}>{names.tag}<div class="strip" /><V align="center" gap={6} pad={[9, 0, 9, 0]} grow scroll class="quiet-scroll">
     {allowed("Stats") && <><Metrics /><Divider /></>}
-    {(["Calendar", "Shared"] as const).filter(allowed).map((one) => <button type="button" key={one} class={`dash-link${one === current ? " on" : ""}`} title={one} aria-label={one} onClick={() => nav.open(one)}><Icon name={SECTIONS[one].icon} size={16} /></button>)}<Divider />
+    {(["Calendar", "Shared"] as const).filter(allowed).map((one) => <button type="button" key={one} class={`dash-link${one === current ? " on" : ""}`} {...named(one)} aria-label={one} onClick={() => nav.open(one)}><Icon name={SECTIONS[one].icon} size={16} /></button>)}<Divider />
     {allowed("Orders") && <>{STAGES.filter((stage) => stage !== "Done").map((stage) => <button type="button" key={stage} class="counter glass" title={`Go to ${stage}`} style={{ color: STAGE_TINT[stage] }} onClick={() => { nav.open("Orders"); ordersScreen.jump(stage); }}><b>{counts(stage)}</b><small>{stageShort(stage)}</small></button>)}<Divider /></>}
     {(["Print", "Quick label", "Setup utility", "Calculator"] as const).filter(allowed).map((one) => tool(SECTIONS[one].icon, one, one === current, () => { clearTimeout(turning.current); setQuick(null); nav.open(one); },
       one === "Print" ? { onMouseEnter: (event: MouseEvent) => hover(placeOf(event), HOVER_OPEN_MS), onMouseLeave: () => hover(null, HOVER_CLOSE_MS) } : {}))}
