@@ -7,6 +7,7 @@ import { nav, opens, SECTIONS, type Page } from "./nav.ts";
 import { dueOrders } from "./orders.ts";
 import { counts, inbox, SHELVES, type Shelf } from "./shelves.ts";
 import { mac } from "./mac-data.ts";
+import { Glide } from "./motion.tsx";
 import { store } from "./store.ts";
 
 const PAGES: { page: Page; name: string; icon: string; tint: string }[] = [
@@ -16,7 +17,7 @@ const PAGES: { page: Page; name: string; icon: string; tint: string }[] = [
 const TINTS: Record<Shelf, string> = { inbox: hex(0x84c8ff), ready: C.good, needs: hex(0xffbf70), alert: hex(0xff927b), pinned: hex(0xff9fbf), sent: hex(0x84c8ff), archive: hex(0xa4b6dc), all: hex(0xb6a2ff) };
 
 function Item({ name, icon, tint, on, amount, big, onClick }: { name: string; icon: string; tint: string; on: boolean; amount: number; big?: boolean; onClick: () => void }) {
-  return <button type="button" class={`rail-item${on ? " on" : ""}${big ? " big" : ""}`} aria-current={on ? "page" : undefined} style={{ "--tint": tint }} onClick={onClick}>
+  return <button type="button" class={`rail-item${on ? " on" : ""}${big ? " big" : ""}`} aria-current={on ? "page" : undefined} style={{ "--tint": tint }} onClick={onClick}>{on && <Glide group="rail" class="rail-light" />}
     <Icon name={icon} size={14.5} color={tint} style={{ width: 17 }} /><span class="grow">{name}</span>{amount > 0 && <b>{amount}</b>}</button>;
 }
 export function SideRail({ width, update, onActivity, onSetup, onUpdate }: { width: number; update: string; onActivity: () => void; onSetup: () => void; onUpdate: () => void }) {

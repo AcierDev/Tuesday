@@ -1,5 +1,4 @@
 // The list of conversations and the one that is open.
-import { Fragment } from "preact";
 import { memo } from "preact/compat";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { board, type Context } from "./board.ts";
@@ -7,8 +6,9 @@ import { format, HERE } from "./days.ts";
 import { C, contextMenu, fade, H, hex, HRule, menu, openMenu, PanelEdge, Press, SearchField, Spacer, Symbol as Icon, T, useKey, V, Button } from "./kit.tsx";
 import { HoldNotice, Identity, ink, shortDate, SourceMark, stateLabel, UrgentChip } from "./inbox-parts.tsx";
 import { useModel, useSaved } from "./model.ts";
+import { Glide, useLeaving } from "./motion.tsx";
 import { MessageOrderLine, ReadingPane } from "./reading-pane.tsx";
-import { holdOf, inbox, isPinned, oneLine, SHELVES, snippet, SOURCES, stateOf } from "./shelves.ts";
+import { holdOf, inbox, isPinned, isSending, oneLine, SHELVES, snippet, SOURCES, stateOf } from "./shelves.ts";
 import { store, type Thread } from "./store.ts";
 
 const LIST: [number, number] = [240, 520], LIST_WIDTH = 300, READING = 520;
@@ -46,11 +46,15 @@ export function SendingStrip() {
   return <V gap={7} pad={[9, 14]} bg={fade(blue, 0.07)} class="reveal"><H gap={5}><Icon name={active.length ? "paperplane.fill" : "checkmark.circle"} size={12} color={active.length ? blue : C.good} /><T size={12.5} weight={600} color={active.length ? blue : C.good}>{active.length ? `Sending · ${active.length}` : "Sent"}</T><Spacer />{active.some(canStop) && <T size={11.5} color={C.muted} lines={1}>Click × to reopen &amp; cancel</T>}</H>
     <H gap={5} class="scroll-x quiet-scroll">{going.map((one) => { const sent = inbox.justSent.has(one.id), stop = !sent && canStop(one), stopping = store.stopping(one), tint = sent ? C.good : stopping ? C.muted : blue, action = sent ? "Sent" : stop ? "Open and cancel" : stopping ? "Canceling…" : "Too late to cancel";
       return <Press key={one.id} help={`${one.name} · ${one.source} · ${one.subject}\n${action}`} style={{ width: 68, flex: "none", flexDirection: "column", gap: 4 }} onClick={() => { if (sent) inbox.jump(one.id); else { inbox.select(one.id); if (stop) void store.cancel(one); } }}>
-        <span style={{ position: "relative", padding: 3, marginTop: 2, borderRadius: "50%", boxShadow: `inset 0 0 0 ${inbox.selected === one.id ? 2.5 : 1.5}px ${tint}, 0 0 4px ${fade(tint, 0.45)}` }}><Identity thread={one} size={29} /><span style={{ position: "absolute", top: -1, right: -4, borderRadius: "50%", background: C.rail }}><Icon name={sent ? "checkmark.circle" : stop ? "xmark.circle" : stopping ? "clock" : "paperplane.circle"} size={14} color={tint} /></span></span>
+        <span style={{ position: "relative", padding: 3, marginTop: 2, borderRadius: "50%", boxShadow: `inset 0 0 0 ${inbox.selected === one.id ? 2.5 : 1.5}px ${tint}, 0 0 4px ${fade(tint, 0.45)}` }}><Identity thread={one} size={29} /><span style={{ position: "absolute", top: -1, right: -4, borderRadius: "50%", background: C.rail }}><span key={action} class="swap" style={{ display: "block" }}><Icon name={sent ? "checkmark.circle" : stop ? "xmark.circle" : stopping ? "clock" : "paperplane.circle"} size={14} color={tint} /></span></span></span>
         <T size={11.5} weight={500} lines={1} style={{ maxWidth: 68 }}>{one.name}</T></Press>; })}</H></V>;
 }
 function ThreadList({ list, current }: { list: Thread[]; current?: Thread }) {
   const field = useRef<HTMLInputElement>(null), mark = inbox.lastMark, view = `${inbox.shelf}|${inbox.source}|${inbox.search}`, [more, setMore] = useState({ view, count: PAGE }), today = format({ dateStyle: "short" }, HERE).format(new Date());
+  // Only a card someone just dealt with slides off. Another shelf, a search or new mail changes the list at once.
+  const box = useRef<HTMLDivElement>(null), drawn = useRef({ view, ids: new Set<string>() }), ids = new Set(list.map((one) => one.id)), left = drawn.current.view === view ? [...drawn.current.ids].filter((id) => !ids.has(id)) : [], dealt = left.length === 1 && (mark?.id === left[0] || store.threads.some((one) => one.id === left[0] && isSending(one))) ? left[0] : "";
+  useLeaving(box, dealt);
+  drawn.current = { view, ids };
   const built = Math.max(more.view === view ? more.count : PAGE, list.findIndex((one) => one.id === current?.id) + 1), cards = list.slice(0, built);
   useEffect(() => { if (inbox.find) field.current?.focus(); }, [inbox.find]);
   const sources = (event: MouseEvent) => openMenu(event, SOURCES.map((name) => ({ name, checked: name === inbox.source, onClick: () => inbox.set({ source: name }) })));
@@ -59,9 +63,9 @@ function ThreadList({ list, current }: { list: Thread[]; current?: Thread }) {
     <div style={{ padding: "13px 16px 14px" }}><SearchField label="Search all threads" value={inbox.search} onInput={(search) => inbox.set({ search })} input={field} width="100%" /></div>
     {inbox.source !== "All" && <H justify="center" pad={[0, 0, 10, 0]}><button type="button" class="sys" title="Show every source" aria-label={`Stop filtering by ${inbox.source}`} onClick={() => inbox.set({ source: "All" })}><H gap={7}><SourceMark source={inbox.source} size={14} />×</H></button></H>}
     <SendingStrip /><HRule />
-    <V grow scroll pad={9} gap={5}>{cards.map((thread, at) => <Fragment key={thread.id}><RowCard thread={thread} active={thread.id === current?.id} state={stateOf(thread)} pinned={isPinned(thread)} orders={board.context(thread)} today={today} />{at < list.length - 1 && <HRule m={[0, 13]} />}</Fragment>)}{built < list.length && <MoreCards key={`${view}|${built}`} onNear={() => setMore({ view, count: built + PAGE })} />}
+    <V box={box} grow scroll pad={9} gap={5} class="card-list">{cards.map((thread, at) => <div key={thread.id} class="card-spot" data-card={thread.id} style={{ "--ink": ink(stateOf(thread)) }}>{thread.id === current?.id && <Glide key={view} group="card" class="card-light" />}<RowCard thread={thread} active={thread.id === current?.id} state={stateOf(thread)} pinned={isPinned(thread)} orders={board.context(thread)} today={today} />{at < list.length - 1 && <HRule m={[5, 13, 0, 13]} />}</div>)}{built < list.length && <MoreCards key={`${view}|${built}`} onNear={() => setMore({ view, count: built + PAGE })} />}
       {!list.length && <T center color={C.muted} style={{ paddingTop: 38 }}>{inbox.search ? "No matching threads." : inbox.going().length ? "No other conversations here." : "No threads here yet."}</T>}</V>
-    {mark && <H gap={10} pad={[11, 14]} r={12} bg={hex(0x1c2a44)} border={hex(0x9acffd, 0.35)} style={{ position: "absolute", left: 10, right: 10, bottom: 10, boxShadow: `inset 0 0 0 1px ${hex(0x9acffd, 0.35)}, 0 4px 24px rgb(0 0 0 / 45%)` }} size={14} weight={600}><Icon name={mark.sent ? "checkmark" : "envelope.open"} size={14} color={C.accent} /><V gap={1} grow><T lines={1}>{mark.name}</T><T size={10} weight={400} color={C.muted}>{mark.sent ? "Marked as sent" : "Marked as read"}</T></V><Press style={{ color: C.accent }} onClick={() => inbox.undoMark()}>Undo</Press></H>}
+    {mark && <H key={`${mark.id}${mark.sent}`} class="undo-note" gap={10} pad={[11, 14]} r={12} bg={hex(0x1c2a44)} border={hex(0x9acffd, 0.35)} style={{ position: "absolute", left: 10, right: 10, bottom: 10, boxShadow: `inset 0 0 0 1px ${hex(0x9acffd, 0.35)}, 0 4px 24px rgb(0 0 0 / 45%)` }} size={14} weight={600}><Icon name={mark.sent ? "checkmark" : "envelope.open"} size={14} color={C.accent} /><V gap={1} grow><T lines={1}>{mark.name}</T><T size={10} weight={400} color={C.muted}>{mark.sent ? "Marked as sent" : "Marked as read"}</T></V><Press style={{ color: C.accent }} onClick={() => inbox.undoMark()}>Undo</Press></H>}
   </V>;
 }
 export function InboxView({ room, onSetup }: { /** The window without the sidebar. */ room: number; onSetup: () => void }) {
