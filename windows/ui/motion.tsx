@@ -2,7 +2,7 @@
 import { useLayoutEffect, useRef } from "preact/hooks";
 
 /** Times in milliseconds, distances in pixels. */
-const GLIDE = { ms: 300, easing: "cubic-bezier(.22, 1.04, .36, 1.01)" }, FADE_MS = 160, CLOSE = { ms: 300, easing: "cubic-bezier(.22, 1, .36, 1)" }, LEAVE = { ms: 170, slide: -48 };
+const GLIDE = { ms: 300, easing: "cubic-bezier(.22, 1.04, .36, 1.01)" }, FADE_MS = 160, CLOSE = { ms: 300, /** The gap waits a moment, so the leaving card's words never cover the next one's. */ delay: 90, easing: "cubic-bezier(.22, 1, .36, 1)" }, LEAVE = { ms: 170, slide: -48 };
 
 type Spot = { host: HTMLElement; x: number; y: number; run?: Animation };
 const last = new Map<string, Spot>();
@@ -40,7 +40,7 @@ export function useLeaving(list: { current: HTMLElement | null }, left: string) 
     const room = box.getBoundingClientRect(), gap = one.height + (parseFloat(getComputedStyle(box).rowGap) || 0);
     for (const card of [...box.children].slice(one.at)) {
       if (card.getBoundingClientRect().top > room.bottom) break;
-      card.animate({ transform: [`translateY(${gap}px)`, "none"] }, { duration: CLOSE.ms, easing: CLOSE.easing });
+      card.animate({ transform: [`translateY(${gap}px)`, "none"] }, { duration: CLOSE.ms, delay: CLOSE.delay, fill: "backwards", easing: CLOSE.easing });
     }
     one.copy.inert = true; one.copy.setAttribute("aria-hidden", "true"); one.copy.removeAttribute("data-card");
     Object.assign(one.copy.style, { position: "absolute", top: `${one.top}px`, left: "9px", right: "9px", pointerEvents: "none" });
