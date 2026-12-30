@@ -8,6 +8,8 @@ export const FEDEX_PICKUP = {
   /** A label made after this the day before, and by this on the day, counts. */
   cutoffMinutes: 13 * 60,
   pickupMinutes: 14 * 60 + 45,
+  /** From here on, the tag stops showing that day's pickup (Akiva, December 29, 2026). */
+  resetMinutes: 15 * 60 + 30,
   /** An uploaded label's purchase time is only known to be shortly before the upload. */
   uploadLagMinutes: 30,
   /** Weekdays the rule is known to hold (0 is Sunday). */

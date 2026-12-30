@@ -40,6 +40,20 @@ test("a 583 label from after 1 PM yesterday through 1 PM today means a 2:45 pick
   assert.equal(state([label(at(TUESDAY, 13, 1))], now), "none");
 });
 
+test("from 3:30 PM the day's pickup stops showing, and the next day starts from its own labels", () => {
+  const today = [label(at(MONDAY, 10))];
+  assert.equal(state(today, at(MONDAY, 15, 29)), "scheduled");
+  for (const now of [at(MONDAY, 15, 30), at(MONDAY, 23, 59)]) {
+    assert.equal(pickupStatus(today, now).label, "No more FedEx pickup today");
+    assert.equal(state([label(at(MONDAY, 10), { account: null })], now), "none");
+  }
+  assert.equal(pickupStatus(today, at(TUESDAY, 0)).label, "No FedEx pickup yet");
+  // Bought after yesterday's cutoff: it brings today's truck, not yesterday's.
+  const late = [label(at(MONDAY, 16))];
+  assert.equal(state(late, at(MONDAY, 17)), "none");
+  assert.equal(state(late, at(TUESDAY, 0)), "scheduled");
+});
+
 test("other accounts don't count, and the words change after the cutoff", () => {
   const others = [label(at(TUESDAY, 10), { account: "125" }), label(at(TUESDAY, 10), { account: "etsy" })];
   assert.equal(pickupStatus(others, at(TUESDAY, 11)).label, "No FedEx pickup yet");

@@ -8,6 +8,10 @@ The rule and its numbers are in `config/fedex-pickup.ts`; the logic is in `lib/f
 - **Expected:** a label made on the pickup account inside the window. FedEx never confirms these pickups, so this is the rule's answer, not FedEx's.
 - **Not confirmed:** the records can't settle it, such as a FedEx label that doesn't show its account, a voided label, an upload right at the cutoff, or a day the rule isn't known for.
 
+- **After 3:30 PM:** that day's pickup stops showing until midnight, on the website and in both apps, which read the same status.
+
+To check whether a pickup really happened, look at the tracking of that day's packages for a "Picked up" scan. On December 28 and 29, 2026 it was at 2:46 PM.
+
 ## Where the records come from
 
 `label-purchases-<mode>` holds one row per tracking number, so saving twice changes nothing.

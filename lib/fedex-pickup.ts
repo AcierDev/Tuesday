@@ -83,6 +83,10 @@ export function pickupStatus(labels: readonly PickupLabel[], now = Date.now()): 
   if (!isRegularDay(today.day)) {
     return unknownPickup("The automatic pickup rule isn’t known for weekends or FedEx holidays.", now);
   }
+  if (today.minutes >= FEDEX_PICKUP.resetMinutes) {
+    return { state: "none", label: "No more FedEx pickup today", date: today.day, time: null,
+      detail: `The ${PICKUP_TIME} pickup time has passed. The next day’s status shows from midnight.` };
+  }
   const yesterday = shiftDay(today.day, -1);
   // After a weekend or holiday, whether earlier labels carry over isn't known: only today's are sure.
   const from = isRegularDay(yesterday) ? pacificTime(yesterday, FEDEX_PICKUP.cutoffMinutes) : pacificTime(today.day, 0) - 1;
