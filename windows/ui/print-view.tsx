@@ -1,13 +1,14 @@
 // The shop's ready-made labels and the Boxes Due sheet (PrintView.swift).
+import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { askDesk } from "./ask.ts";
 import { board } from "./board.ts";
 import { days } from "./days.ts";
-import { C, Ghost, Glass, H, HRule, PageTitle, PillButton, Press, Symbol as Icon, T, Tiny, useKey, V } from "./kit.tsx";
+import { C, Ghost, Glass, H, PageTitle, PillButton, Press, Symbol as Icon, T, Tiny, useKey, V } from "./kit.tsx";
 import { Model, useModel } from "./model.ts";
 import { allowed } from "./nav.ts";
 import { boxesDue } from "./orders.ts";
-import { drawPage, openPdf, PAPER, printHtml, printPdfs, printPicture, type Pdf } from "./print.ts";
+import { drawPage, openPdf, PAPER, printHtml, printShopPdf, printShopPicture, type Pdf } from "./print.ts";
 import { PrintButton } from "./tools-view.tsx";
 
 // The website's own files, packed into the app, so they print without a connection.
@@ -20,7 +21,7 @@ const LABELS = [picture("drywall-anchors.png", "Drywall Anchors"), picture("hang
 const STANDARD = ["2 Boxes", "2 Panels", "3 Boxes", "3 Panels", "4 Boxes", "4 Panels", "5 Panels"].map((name) => pdf(name.toLowerCase().replace(" ", "-"), name));
 const VERTICAL = ["2-panels", "3-panels", "4-panels", "5-panes"].map((file) => pdf(`vertical-${file}`, `${file[0]} Panels`));
 /** What the website's quick print menu offers. */
-const QUICK = [LABELS[0], ...["2 Boxes", "3 Boxes", "4 Boxes", "3 Panels", "4 Panels", "5 Panels"].map((name) => STANDARD.find((one) => one.name === name)!)];
+const QUICK = [{ name: "Boxes", tint: "#60a5fa", items: ["2 Boxes", "3 Boxes", "4 Boxes"] }, { name: "Panels", tint: "#34d399", items: ["3 Panels", "4 Panels", "5 Panels"] }].map((group) => ({ ...group, items: group.items.map((name) => STANDARD.find((one) => one.name === name)!) })), QUICK_PICTURE = LABELS[0], DUE_TINT = "#fbbf24", QUICK_WIDTH = 420;
 const ALL = [...LABELS, ...STANDARD, ...VERTICAL];
 
 class PrintDesk extends Model {
@@ -50,7 +51,7 @@ class PrintDesk extends Model {
     }
     this.failed = missed; this.loading = false; this.changed();
   }
-  print(item: Item) { const found = this.ready.get(item.id); if (found) this.run(found.file ? printPdfs([found.file]) : printPicture(found.pages[0], PAPER.label)); }
+  print(item: Item) { const found = this.ready.get(item.id); if (found) this.run(found.file ? printShopPdf(found.file) : printShopPicture(found.pages[0])); }
   /** How many boxes of each size the orders due in the next weeks need, on one letter page. */
   printBoxesDue(weeks: number) { this.run(printHtml(boxesPage(weeks, boxesDue(board.orders, weeks)), PAPER.letter, BOXES.margin)); }
   private run(work: Promise<void>) { this.problem = ""; work.catch(() => { this.problem = "Couldn’t print. Check the printer and try again."; this.changed(); }); this.changed(); }
@@ -91,9 +92,12 @@ const plural = (weeks: number) => `${weeks} week${weeks === 1 ? "" : "s"}`;
 export function QuickPrints({ onClose }: { onClose: () => void }) {
   useModel(desk, board);
   useEffect(() => { void desk.load(); }, []);
-  const row = (name: string, icon: string, disabled: boolean, print: () => void) => <button type="button" key={name} class="pr-row" disabled={disabled} onClick={() => { onClose(); print(); }}><Icon name={icon} size={13} />{name}</button>;
-  return <V gap={1} pad={8} w={190}>{QUICK.map((item) => row(item.name, item.name.endsWith("Boxes") ? "shippingbox" : item.picture ? "screwdriver" : "rectangle.split.3x1", !desk.ready.has(item.id), () => desk.print(item)))}
-    {allowed("Orders") && <><HRule m={[5, 0]} /><span style={{ padding: "0 10px 2px" }}><Tiny>Boxes due</Tiny></span>{WEEKS.map((weeks) => row(`Due in ${plural(weeks)}`, "calendar.badge.clock", !board.orders.length, () => desk.printBoxesDue(weeks)))}</>}</V>;
+  const tile = (name: string, disabled: boolean, print: () => void) => { const [count, word] = name.split(" "); return <button type="button" key={name} class="qp-tile" aria-label={`Print ${name}`} disabled={disabled} onClick={() => { onClose(); print(); }}><b>{count}</b>{word.toLowerCase()}</button>; };
+  const group = (name: string, tint: string, tiles: ComponentChildren) => <section key={name} class="qp-group" style={{ "--tint": tint }}><h3>{name}</h3><div>{tiles}</div></section>;
+  return <div class="qp" style={{ width: QUICK_WIDTH }}><h2><Icon name="printer" size={20} />Print</h2>
+    {QUICK.map((one) => group(one.name, one.tint, one.items.map((item) => tile(item.name, !desk.ready.has(item.id), () => desk.print(item)))))}
+    {allowed("Orders") && group("Boxes due in the next", DUE_TINT, WEEKS.map((weeks) => tile(plural(weeks), !board.orders.length, () => desk.printBoxesDue(weeks))))}
+    <button type="button" class="qp-wide" disabled={!desk.ready.has(QUICK_PICTURE.id)} onClick={() => { onClose(); desk.print(QUICK_PICTURE); }}><Icon name="screwdriver" size={20} />{QUICK_PICTURE.name}</button></div>;
 }
 
 export function PrintView() {

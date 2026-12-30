@@ -120,7 +120,7 @@ function listen(on) {
 /** Prints one page of the app's own HTML. A copy that isn't installed saves a PDF and never reaches a printer. */
 const POINTS = 72, MICRONS = 25_400;
 let printLine = Promise.resolve();
-function printHtml(html, { width, height, margin }) {
+function printHtml(html, { width, height, margin, own }) {
   const work = printLine.then(async () => {
     printing = String(html);
     const sheet = new BrowserWindow({ show: false, webPreferences: { ...WEB_PREFERENCES, javascript: false } });
@@ -133,7 +133,7 @@ function printHtml(html, { width, height, margin }) {
         return;
       }
       const microns = (points) => Math.round(points / POINTS * MICRONS);
-      await new Promise((done, fail) => sheet.webContents.print({ printBackground: true, pageSize: { width: microns(width), height: microns(height) }, margins: margin ? { marginType: "custom", top: margin, bottom: margin, left: margin, right: margin } : { marginType: "none" } },
+      await new Promise((done, fail) => sheet.webContents.print({ printBackground: true, ...(own ? { usePrinterDefaultPageSize: true } : { pageSize: { width: microns(width), height: microns(height) } }), margins: margin ? { marginType: "custom", top: margin, bottom: margin, left: margin, right: margin } : { marginType: "none" } },
         (ok, reason) => (ok || /cancel/i.test(reason) ? done() : fail(new Error(reason)))));
     } finally {
       printing = "";

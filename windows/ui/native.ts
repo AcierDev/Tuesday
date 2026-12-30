@@ -21,7 +21,7 @@ interface Bridge {
   /** Asks where to save, then saves. False when the person changed their mind. */
   saveFile(name: string, bytes: Uint8Array): Promise<boolean>;
   /** Prints a page of HTML. Sizes are in points, 72 to an inch. */
-  print(html: string, paper: { width: number; height: number; margin: number }): Promise<void>;
+  print(html: string, paper: { width: number; height: number; margin: number; own?: boolean }): Promise<void>;
   notify(alert: { title: string; body: string; tag: string }): Promise<void>;
   /** The person pressed an alert. */
   onAlert(heard: (tag: string) => void): void;
@@ -60,7 +60,7 @@ export const SAW = "http://192.168.1.228";
 export function openLink(url: string) { if (/^(https:\/\/|mailto:)/.test(url) || url === SAW) void bridge.openLink(url); }
 export const copy = (text: string) => void bridge.copy(text);
 export const saveFile = (name: string, bytes: Uint8Array) => bridge.saveFile(name, bytes);
-export const printPage = (html: string, paper: { width: number; height: number; margin: number }) => bridge.print(html, paper);
+export const printPage = (html: string, paper: { width: number; height: number; margin: number; /** Use the paper the printer is set to, whatever size that is. */ own?: boolean }) => bridge.print(html, paper);
 
 export type News = { state: "ask" | "on" | "off"; token: string; test: boolean };
 const ON: News = { state: "on", token: "", test: false };

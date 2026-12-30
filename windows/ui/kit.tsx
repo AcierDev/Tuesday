@@ -208,9 +208,9 @@ function useBeside(at: DOMRect, edge: Edge, deps: unknown[] = []) {
   return box;
 }
 /** A pop-over beside a button. Show it while `at` (the button's place) is set. */
-export function Popover({ at, onClose, edge = "bottom", children, w, h, bg = C.panel, onMouseEnter, onMouseLeave }: { at: DOMRect; onClose: () => void; edge?: Edge; children: ComponentChildren; w?: number; h?: number; bg?: string; onMouseEnter?: () => void; onMouseLeave?: () => void }) {
+export function Popover({ at, onClose, edge = "bottom", children, w, h, bg = C.panel, hovering, onMouseEnter, onMouseLeave }: { /** Opened by pointing. Nothing covers the page, or its button would think the pointer left. */ hovering?: boolean; at: DOMRect; onClose: () => void; edge?: Edge; children: ComponentChildren; w?: number; h?: number; bg?: string; onMouseEnter?: () => void; onMouseLeave?: () => void }) {
   const box = useBeside(at, edge);
-  return <Over><Escapes onClose={onClose} /><div class="catch" onMouseDown={onClose} onContextMenu={(event) => { event.preventDefault(); onClose(); }} /><div ref={box} class="popover" role="dialog" style={{ width: w, height: h, background: bg }} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave}>{children}</div></Over>;
+  return <Over><Escapes onClose={onClose} />{!hovering && <div class="catch" onMouseDown={onClose} onContextMenu={(event) => { event.preventDefault(); onClose(); }} />}<div ref={box} class="popover" role="dialog" style={{ width: w, height: h, background: bg }} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave}>{children}</div></Over>;
 }
 /** A button's place on screen, for Popover and openMenu. */
 export const placeOf = (event: { currentTarget: EventTarget | null }) => (event.currentTarget as Element).getBoundingClientRect();

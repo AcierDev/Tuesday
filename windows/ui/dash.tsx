@@ -23,7 +23,7 @@ import { SharedView } from "./shared-view.tsx";
 import { store } from "./store.ts";
 import { CalculatorView, DeletedView, QuickLabelView, SetupView } from "./tools-view.tsx";
 
-const KEEP_MS = 20 * 60_000, HOVER_OPEN_MS = 250, HOVER_CLOSE_MS = 400, NAME_MS = 150, NAME_GAP = 8, HEALTH = { good: 85, bad: 60 }, DEBT = { good: 5, fair: 15 };
+const KEEP_MS = 20 * 60_000, HOVER_OPEN_MS = 250, HOVER_CLOSE_MS = 700, NAME_MS = 150, NAME_GAP = 8, HEALTH = { good: 85, bad: 60 }, DEBT = { good: 5, fair: 15 };
 const GREEN = hex(0x34d399), AMBER = hex(0xfbbf24), RED = hex(0xf87171), SLATE = hex(0x94a3b8);
 
 /** Keeps a page ready after someone leaves it, so coming back doesn't build it again. */
@@ -136,6 +136,6 @@ function DashRail({ current, alone }: { current: Section | null; alone?: boolean
     {tool("gearshape", "Settings", ["People and access", "Deleted orders", "Shipping and Etsy settings"].includes(current ?? ""), (event) => openMenu(event, settings(), "trailing"))}
   </V>
     {alone && <><LoginTag /><div style={{ padding: "8px 4px" }}><PickupTag narrow /></div></>}
-    {quick && <Popover at={quick} edge="trailing" onClose={() => setQuick(null)} onMouseEnter={() => clearTimeout(turning.current)} onMouseLeave={() => hover(null, HOVER_CLOSE_MS)}><QuickPrints onClose={() => setQuick(null)} /></Popover>}
+    {quick && <Popover hovering at={quick} edge="trailing" onClose={() => setQuick(null)} onMouseEnter={() => clearTimeout(turning.current)} onMouseLeave={() => hover(null, HOVER_CLOSE_MS)}><QuickPrints onClose={() => setQuick(null)} /></Popover>}
   </aside>;
 }
