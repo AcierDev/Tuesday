@@ -19,7 +19,7 @@ const RELEASES = "https://github.com/AcierDev/Tuesday/releases/download";
 // Publish the files first, then change the version here. Going back is changing it back.
 const WINDOWS_VERSION = "2.4.6";
 const WINDOWS_FILE = `Everwood-Setup-${WINDOWS_VERSION}.exe`;
-const MAC_VERSION = "3.49";
+const MAC_VERSION = "3.51";
 const MAC_FILE = `Everwood-${MAC_VERSION}.zip`;
 
 export const APP_RELEASES: Record<AppPlatform, AppRelease | null> = {
