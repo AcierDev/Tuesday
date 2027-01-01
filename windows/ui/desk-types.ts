@@ -98,9 +98,12 @@ export type Today = {
 /** Status only, for the Mac. version is the Mac app's. No password, token or key is ever shared. */
 export type Setup = {
   type: "setup"; version: string;
-  gmail: { connected: boolean; busy: boolean; failed: boolean; unreachable: boolean; automatic: boolean; status: string; lastCheck: string; lastTest: string; account: string; alias: string };
+  gmail: { connected: boolean; busy: boolean; failed: boolean; unreachable: boolean; automatic: boolean; /** On, but nothing has worked for 10 minutes. */ stale?: boolean; status: string; lastCheck: string; lastTest: string; account: string; alias: string };
   /** New messages go to the Messages chat. */ chat: { on: boolean; problem: string };
-  /** The twice-a-day look for missed messages. */ missed: { on: boolean; asking: boolean; times: string; last: string; added: number; problem: string };
+  /** The twice-a-day look for missed messages. */ missed: { on: boolean; asking: boolean; times: string; last: string; added: number; problem: string;
+    /** "Nothing missed", "2 messages added" or "Partial check · WoodForm not checked". Show it as is. Never work it out from added. */ result?: string;
+    /** A place needs a sign-in. Offer "Reconnect", which sends missed.reconnect. */ reconnect?: boolean;
+    /** Each place's last good check. last is "" when there is none yet. */ sources?: { name: string; last: string; note: string; stale: boolean }[] };
   /** What this Mac shows as notifications. Windows keeps its own. */ alerts: { messages: boolean; urgent: boolean; summary: boolean; login: boolean; problem: string };
   /** Replies on Etsy go out through ChatGPT on the Mac. False: open ChatGPT there. */ etsyReady: boolean;
 };
@@ -188,6 +191,8 @@ export type DeskCommand =
   | { type: "chat.on"; on: boolean }
   | { type: "missed.on"; on: boolean }
   | { type: "missed.check" }
+  /** Opens the shop's sign-in page in ChatGPT on the Mac, where the owner signs in. */
+  | { type: "missed.reconnect" }
   | { type: "alerts"; how: "messages" | "urgent" | "summary"; on: boolean };
 
 // Already there and unchanged: pin, note, stop, draft, files, mark, revise, send, prepare, confirm. "stop" also cancels an email that Codex hasn't started.

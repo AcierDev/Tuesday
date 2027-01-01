@@ -30,7 +30,7 @@ class MacData extends Model {
     if (store.loaded && !store.macAwake) return ["Your Mac is asleep", false];
     const gmail = this.setup?.gmail;
     if (!gmail) return store.desk?.gmail === false ? ["Gmail disconnected", false] : ["Connected to your Mac", true];
-    return !gmail.connected ? ["Gmail disconnected", false] : gmail.failed ? [gmail.unreachable ? "Can’t reach Gmail" : "Mail check failed", false] : [gmail.busy ? "Checking mail…" : gmail.automatic ? "Auto-check on" : "Manual checks", true];
+    return !gmail.connected ? ["Gmail disconnected", false] : gmail.failed ? [gmail.unreachable ? "Can’t reach Gmail" : "Mail check failed", false] : [gmail.busy ? "Checking mail…" : gmail.stale ? "Mail check overdue" : gmail.automatic ? "Auto-check on" : "Manual checks", !gmail.stale];
   }
 }
 export const mac = new MacData();

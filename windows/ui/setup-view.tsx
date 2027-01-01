@@ -1,7 +1,7 @@
 // Mail setup and Activity. Gmail and the checks run on the Mac, so their switches here ask the Mac.
 import { useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
-import type { DeskCommand, Event } from "./desk-types.ts";
+import type { DeskCommand, Event, Setup } from "./desk-types.ts";
 import { Identity, shortDate, SourceMark, StateChip } from "./inbox-parts.tsx";
 import { ActionButton, Button, C, Confirm, H, HRule, hex, MiniButton, Press, Sheet, Spacer, Spinner, Symbol as Icon, T, Tiny, Toggle, V } from "./kit.tsx";
 import { mac } from "./mac-data.ts";
@@ -44,6 +44,13 @@ export function SetupPanel({ onClose }: { onClose: () => void }) {
   useModel(store);
   return store.isAdmin ? <MailSetup onClose={onClose} /> : <StaffSetup onClose={onClose} />;
 }
+/** When each place was last read, and what needs the owner. */
+function MailSources({ setup, onReconnect }: { setup: Setup; onReconnect: () => void }) {
+  const { gmail, missed } = setup, signIn = !!missed.reconnect;
+  const row = (name: string, last: string, note: string, stale: boolean) => { const bad = stale || !last || !!note; return <H key={name} gap={8} size={13}><i class="source-dot" style={{ background: bad ? C.amber : C.good }} /><T>{name}</T><Spacer /><T color={bad ? C.amber : C.muted}>{[note, stale ? "Out of date" : "", last ? `Last checked ${shortDate(last, true)}` : "No successful check yet"].filter(Boolean).join(" · ")}</T></H>; };
+  return <V gap={7} pad={11} r={10} bg="rgb(255 255 255 / 3%)">{row("New mail, every minute", gmail.lastCheck, gmail.failed ? "Last try failed" : "", !!gmail.stale)}{missed.sources!.map((one) => row(one.name, one.last, one.note, one.stale))}
+    {missed.last && missed.result && <H gap={8}><T size={13} color={signIn || missed.sources!.some((one) => one.note) ? C.amber : C.muted}>{shortDate(missed.last, true)}: {missed.result}</T><Spacer />{signIn && <Button disabled={missed.asking} help="Opens the sign-in page in ChatGPT on your Mac. Only you sign in." onClick={onReconnect}>Reconnect</Button>}</H>}</V>;
+}
 function MailSetup({ onClose }: { onClose: () => void }) {
   useModel(store, mac);
   const { setup } = mac, gmail = setup?.gmail, [copied, setCopied] = useState(false), tell = (command: DeskCommand) => void store.command(command);
@@ -54,7 +61,8 @@ function MailSetup({ onClose }: { onClose: () => void }) {
         {gmail.connected ? <><H gap={8}><T select>{gmail.account}</T><Spacer /><Button disabled={gmail.busy} onClick={() => tell({ type: "mail.check" })}>Check now</Button></H>
           <Toggle on={gmail.automatic} onChange={(on: boolean) => tell({ type: "mail.automatic", on })}>Check every minute while the app is running on your Mac</Toggle><Toggle on={setup.chat.on} onChange={(on: boolean) => tell({ type: "chat.on", on })}>Send new customer messages to the Messages chat in ChatGPT</Toggle>
           <H gap={8}><div class="grow"><Toggle on={setup.missed.on} onChange={(on: boolean) => tell({ type: "missed.on", on })}>{`Have it look for missed messages at ${setup.missed.times}`}</Toggle></div><Button disabled={setup.missed.asking} onClick={() => tell({ type: "missed.check" })}>Check now</Button></H>
-          {setup.missed.last && <Quiet>Last finished {shortDate(setup.missed.last, true)} · {setup.missed.added === 0 ? "Nothing missed" : setup.missed.added === 1 ? "1 message added" : `${setup.missed.added} messages added`}</Quiet>}{[setup.missed.problem, setup.chat.problem].filter(Boolean).map((line) => <T key={line} size={13} color={C.amber}>{line}</T>)}</>
+          {setup.missed.sources ? <MailSources setup={setup} onReconnect={() => tell({ type: "missed.reconnect" })} /> : setup.missed.last && <Quiet>Last finished {shortDate(setup.missed.last, true)} · {setup.missed.added === 0 ? "Nothing missed" : setup.missed.added === 1 ? "1 message added" : `${setup.missed.added} messages added`}</Quiet>}{[setup.missed.problem, setup.chat.problem].filter(Boolean).map((line) => <T key={line} size={13} color={C.amber}>{line}</T>)}
+          {setup.missed.sources && <Quiet>Closing the window on your Mac keeps checks running. If the app quits or the Mac restarts, it reopens within a minute. To keep it closed, turn off the minute checks first.</Quiet>}</>
           : <T>Connect Gmail in Mail setup on your Mac. Its app password is kept there and never leaves it.</T>}
         {gmail.status && <H gap={7}>{gmail.busy && <Spinner />}<T size={13} color={gmail.failed ? ORANGE : C.muted}>{gmail.status}</T></H>}</Card>
         <Card gap={9}><Heading icon="desktopcomputer">On your Mac</Heading>{([["messages", "Alert me about new messages"], ["urgent", "Alert me about urgent ones: refunds, problems and deadlines"], ["summary", "Alert me each morning with the daily summary"]] as const).map(([how, label]) => <Toggle key={how} on={setup.alerts[how]} onChange={(on: boolean) => tell({ type: "alerts", how, on })}>{label}</Toggle>)}

@@ -1,6 +1,6 @@
 # App downloads
 
-Last verified: December 30, 2026 (Windows 2.4.6; Mac 3.51).
+Last verified: January 1, 2027 (Windows 2.4.7; Mac 3.51).
 
 `/download` is public and offers the desktop apps. `lib/app-downloads.ts` decides which version people get, and installed Windows apps ask the same address for updates.
 
